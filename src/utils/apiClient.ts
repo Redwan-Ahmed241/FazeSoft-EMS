@@ -19,6 +19,24 @@ export const getApiBaseUrl = (): string => {
 
 const API_BASE_URL = getApiBaseUrl();
 
+const isCredentialEndpoint = (url: string): boolean =>
+  /\/auth\/(login|signup)\/?$/.test(url.split('?')[0]);
+
+const clearSession = (): void => {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  localStorage.removeItem('fazemate_user');
+};
+
+/**
+ * Send the browser to the login page. Under faze-soft.com the app lives at
+ * "/ems" with no trailing slash: the main site's Vercel rewrites match "/ems"
+ * and "/ems/<path>" but not "/ems/", which serves the main site's 404 page.
+ */
+const redirectToLogin = (): void => {
+  window.location.href = window.location.pathname.startsWith('/ems') ? '/ems' : '/';
+};
+
 interface ApiResponse<T> {
   data?: T;
   error?: string;
@@ -46,24 +64,23 @@ class ApiClient {
   }
 
   private async handleResponse<T>(response: Response): Promise<T> {
+    // A 401/403 from login/signup means bad credentials or an inactive
+    // account: let it fall through so the form can show the backend message.
+    const authRequest = isCredentialEndpoint(response.url);
+
     // Handle 401 - Token expired or invalid
-    if (response.status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      localStorage.removeItem('fazemate_user');
-      const base = window.location.pathname.startsWith('/ems') ? '/ems/' : '/';
-      window.location.href = base;
+    if (response.status === 401 && !authRequest) {
+      clearSession();
+      redirectToLogin();
       throw new Error('Session expired. Please login again.');
     }
 
     // Handle 403 - Forbidden or Unauthenticated
-    if (response.status === 403) {
+    if (response.status === 403 && !authRequest) {
       const token = localStorage.getItem('token');
       if (!token) {
-        localStorage.removeItem('user');
-        localStorage.removeItem('fazemate_user');
-        const base = window.location.pathname.startsWith('/ems') ? '/ems/' : '/';
-        window.location.href = base;
+        clearSession();
+        redirectToLogin();
         throw new Error('Session expired. Please login again.');
       }
       throw new Error('You do not have permission to access this resource');
