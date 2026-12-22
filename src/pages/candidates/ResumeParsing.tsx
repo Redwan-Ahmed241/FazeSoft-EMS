@@ -136,7 +136,7 @@ export function ResumeParsing() {
         setResumes(prev => prev.map(r => r.id === newResume.id ? { ...r, status: "completed" as const, parsedData } : r));
         toast.success(`AI parsed resume for ${app.candidateName} successfully!`);
         
-        await updateApplicationStatus(app.id, "Under Review");
+        await updateApplicationStatus(app.id, "Screened");
         setSelectedResume({ ...newResume, status: "completed", parsedData });
       } catch (err) {
         setResumes(prev => prev.map(r => r.id === newResume.id ? { ...r, status: "failed" as const, errorMessage: "AI simulation error" } : r));

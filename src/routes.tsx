@@ -75,7 +75,7 @@ export const router = createBrowserRouter([
     Component: () => (
       <ProtectedRoute>
         <PortalAuthProvider>
-          <PortalProvider>
+          <PortalProvider staff>
             <SharedProvider>
               <Layout />
             </SharedProvider>

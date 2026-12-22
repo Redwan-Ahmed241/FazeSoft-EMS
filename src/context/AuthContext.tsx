@@ -1,3 +1,4 @@
+import { toast } from "sonner@2.0.3";
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { authApi } from '../api/auth';
 
@@ -55,6 +56,16 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const LS_USER = 'fazemate_user';
 
+// Backend role names → the four roles the UI knows. Unknown roles get the
+// least-privileged staff view; the server enforces the real permissions.
+function toUiRole(role: string): UserRole {
+  const r = (role || '').trim().toLowerCase();
+  if (['admin', 'cto', 'head_of_operations'].includes(r)) return 'admin';
+  if (['hr', 'hr_manager'].includes(r)) return 'hr';
+  if (!r || r === 'candidate') return 'candidate';
+  return 'employee';
+}
+
 function toUser(u: {
   id: string;
   email: string;
@@ -70,7 +81,7 @@ function toUser(u: {
     id: u.id,
     email: u.email,
     name: u.full_name || '',
-    role: (u.role as UserRole) ?? 'employee',
+    role: toUiRole(u.role),
     phone: u.phone || '',
     location: u.location || '',
     job_title: u.job_title || '',
@@ -116,7 +127,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // Restore session from localStorage
   useEffect(() => {
     const stored = localStorage.getItem(LS_USER);
-    if (stored) { try { setUser(JSON.parse(stored)); } catch { localStorage.removeItem(LS_USER); } }
+    const token = localStorage.getItem('token');
+    if (stored && token) {
+      try { setUser(JSON.parse(stored)); } catch { localStorage.removeItem(LS_USER); }
+      // Roles can change and tokens expire: confirm with the server.
+      authApi.me()
+        .then((me) => {
+          const fresh = toUser(me);
+          localStorage.setItem(LS_USER, JSON.stringify(fresh));
+          setUser(fresh);
+        })
+        .catch((err) => console.warn('Could not refresh session:', err));
+    } else {
+      localStorage.removeItem(LS_USER);
+    }
     setIsLoading(false);
   }, []);
 
@@ -127,6 +151,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const signup = async (email: string, password: string, name: string, role: UserRole = 'candidate') => {
     const u = await backendSignup(email, password, name, role);
+    toast.info("We sent a verification link to your email.");
     setUser(u);
     return { needsVerification: false };
   };

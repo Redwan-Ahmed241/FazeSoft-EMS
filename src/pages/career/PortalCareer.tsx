@@ -172,6 +172,7 @@ export function PortalCareer() {
   const getStatusClass = (status: string) => {
     switch (status) {
       case 'Applied': return 'portal-status-badge portal-status-applied';
+      case 'Screened': return 'portal-status-badge portal-status-review';
       case 'Under Review': return 'portal-status-badge portal-status-review';
       case 'Shortlisted': return 'portal-status-badge portal-status-shortlisted';
       case 'Selected': return 'portal-status-badge portal-status-selected';

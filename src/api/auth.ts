@@ -8,4 +8,6 @@ export const authApi = {
   createEmployee: (payload: EmployeeCreate) => apiClient.post<UserOut>("/auth/create-employee", payload),
   me: () => apiClient.get<UserOut>("/auth/me"),
   listUsers: () => apiClient.get<UserOut[]>("/auth/users"),
+  setRole: (userId: string, role: "admin" | "hr" | "employee" | "candidate") =>
+    apiClient.patch<UserOut>(`/auth/users/${userId}/role`, { role }),
 };

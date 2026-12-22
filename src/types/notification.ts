@@ -1,7 +1,8 @@
 // TypeScript interfaces matching app/schemas/notification.py in the FastAPI backend.
 
 export interface NotificationCreate {
-  user_id: string;
+  user_id?: string;
+  user_email?: string;
   title: string;
   message: string;
   type?: string;
