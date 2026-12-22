@@ -2,11 +2,8 @@ import { useState, useEffect } from "react";
 import { Search, UserPlus, Shield, ShieldCheck, Edit, Trash2, X, Check, Users, ChevronRight, UserMinus, UserRoundPlus, AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner@2.0.3";
 import { useAuth } from "../../context/AuthContext";
-import { supabase } from "../../utils/supabase";
 import { useSharedContext } from "../../context/SharedContext";
 import InitialsAvatar from "../../components/common/ui/InitialsAvatar";
-
-const USE_SUPABASE = !!import.meta.env.VITE_SUPABASE_URL;
 
 const allPermissions = [
   "View Candidates",
@@ -28,8 +25,6 @@ const allPermissions = [
 const rolesData = [
   { id: 1, role: "Super Admin", permissions: ["All Access"], grantedPermissions: allPermissions, color: "bg-red-100 text-red-700", description: "Full system access with all administrative privileges" },
   { id: 2, role: "HR Manager", permissions: ["View", "Edit", "Delete"], grantedPermissions: ["View Candidates", "Edit Candidates", "Delete Candidates", "View Jobs", "Create Jobs", "Edit Jobs", "Delete Jobs", "Schedule Interviews", "View Reports", "Export Reports"], color: "bg-purple-100 text-purple-700", description: "Manage hiring processes, candidates, and reporting" },
-  { id: 3, role: "Recruiter", permissions: ["View", "Edit"], grantedPermissions: ["View Candidates", "Edit Candidates", "View Jobs", "Create Jobs", "Edit Jobs", "Schedule Interviews", "View Reports"], color: "bg-blue-100 text-blue-700", description: "Source, screen, and manage candidate pipelines" },
-  { id: 4, role: "Interviewer", permissions: ["View", "Schedule"], grantedPermissions: ["View Candidates", "View Jobs", "Schedule Interviews"], color: "bg-green-100 text-green-700", description: "Conduct interviews and provide candidate feedback" },
   { id: 5, role: "Employee", permissions: ["View Profile"], grantedPermissions: ["View Profile"], color: "bg-teal-100 text-teal-700", description: "Standard employee access" },
   { id: 6, role: "Viewer", permissions: ["View Only"], grantedPermissions: ["View Candidates", "View Jobs", "View Reports"], color: "bg-gray-100 text-gray-700", description: "Read-only access to recruitment data" },
 ];
@@ -58,7 +53,9 @@ export function Employees() {
       return;
     }
     // Generate a random temporary password for the new employee
-    const tempPassword = Math.random().toString(36).slice(-8); // e.g. "x7f3k9qz"
+    const tempPassword = Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) =>
+      n.toString(36).padStart(7, "0")
+    ).join("").slice(0, 14);
     try {
       await addEmployee({
         name: formName,
@@ -99,16 +96,24 @@ export function Employees() {
   const getRoleEmployees = (roleName: string) => employees.filter((e) => e.role === roleName);
   const getAvailableEmployees = (roleName: string) => employees.filter((e) => e.role !== roleName);
 
-  const handleAssignRole = (empId: string | number, newRole: string) => {
-    updateEmployeeRole(empId, newRole);
+  const handleAssignRole = async (empId: string | number, newRole: string) => {
     const emp = employees.find((e) => e.id === empId);
-    toast.success(`${emp?.name} assigned to ${newRole}`);
+    try {
+      await updateEmployeeRole(empId, newRole);
+      toast.success(`${emp?.name} assigned to ${newRole}`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to change role.");
+    }
     setShowAddToRole(false);
   };
 
-  const handleRemoveFromRole = (emp: any) => {
-    updateEmployeeRole(emp.id, "Viewer");
-    toast.success(`${emp.name} removed from ${selectedRoleDetail?.role} and set to Viewer`);
+  const handleRemoveFromRole = async (emp: any) => {
+    try {
+      await updateEmployeeRole(emp.id, "Viewer");
+      toast.success(`${emp.name} removed from ${selectedRoleDetail?.role} and set to Viewer`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to change role.");
+    }
     setRemoveConfirm(null);
   };
 

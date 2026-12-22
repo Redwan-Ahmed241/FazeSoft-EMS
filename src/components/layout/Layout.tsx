@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useSharedContext } from "../../context/SharedContext";
 import { Outlet, useLocation } from "react-router";
 import { Sidebar } from "./Sidebar";
+import { usePageTitle } from "../../utils/usePageTitle";
 import InitialsAvatar from "../common/ui/InitialsAvatar";
-import { Toaster } from "sonner";
 import Frame35 from "../common/Frame35";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -68,6 +68,9 @@ const allMenuItems = [
 ];
 
 export function Layout() {
+  const { pathname: titlePath } = useLocation();
+  const titleSlug = titlePath.split('/').filter(Boolean).slice(1, 2)[0] ?? 'dashboard';
+  usePageTitle(titleSlug.replace(/-/g, ' ').replace(/^./, (ch) => ch.toUpperCase()));
   const location = useLocation();
   const { user, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -261,7 +264,6 @@ export function Layout() {
           <Outlet />
         </main>
       </div>
-      <Toaster position="top-right" richColors={true} />
     </div>
   );
 }

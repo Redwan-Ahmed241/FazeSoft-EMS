@@ -1,3 +1,4 @@
+import { toast } from "sonner@2.0.3";
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { authApi } from '../api/auth';
 
@@ -58,12 +59,13 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const LS_USER = 'fazemate_user';
 
-function normalizeRole(backendRole?: string | null): UserRole {
-  if (!backendRole) return 'candidate';
-  const lower = backendRole.toLowerCase().trim();
-  if (lower.includes('hr') || lower.includes('human resources')) return 'hr';
-  if (lower.includes('cto') || lower.includes('admin') || lower.includes('chief technology officer') || lower.includes('head')) return 'admin';
-  if (lower.includes('candidate')) return 'candidate';
+// Backend role names → the four roles the UI knows. Unknown roles get the
+// least-privileged staff view; the server enforces the real permissions.
+function toUiRole(role: string): UserRole {
+  const r = (role || '').trim().toLowerCase();
+  if (['admin', 'cto', 'head_of_operations'].includes(r)) return 'admin';
+  if (['hr', 'hr_manager'].includes(r)) return 'hr';
+  if (!r || r === 'candidate') return 'candidate';
   return 'employee';
 }
 
@@ -85,7 +87,7 @@ function toUser(u: {
     id: u.id,
     email: u.email,
     name: u.full_name || '',
-    role: normalizeRole(u.role_name || u.role),
+    role: toUiRole(u.role_name || u.role),
     role_name: u.role_name || u.role || '',
     role_desc: u.role_desc || '',
     phone: u.phone || '',
@@ -131,35 +133,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Restore session from localStorage and refresh from backend
   useEffect(() => {
-    const init = async () => {
-      const stored = localStorage.getItem(LS_USER);
-      if (stored) {
-        try {
-          setUser(JSON.parse(stored));
-        } catch {
-          localStorage.removeItem(LS_USER);
-        }
-      }
-      const token = localStorage.getItem('token');
-      if (token) {
-        try {
-          const fresh = await authApi.me();
-          const refreshedUser = toUser(fresh);
-          setUser(refreshedUser);
-          localStorage.setItem(LS_USER, JSON.stringify(refreshedUser));
-        } catch {
-          // Expired or invalid token — purge stale session
-          localStorage.removeItem('token');
-          localStorage.removeItem(LS_USER);
-          setUser(null);
-        }
-      } else {
-        localStorage.removeItem(LS_USER);
-        setUser(null);
-      }
-      setIsLoading(false);
-    };
-    init();
+    const stored = localStorage.getItem(LS_USER);
+    const token = localStorage.getItem('token');
+    if (stored && token) {
+      try { setUser(JSON.parse(stored)); } catch { localStorage.removeItem(LS_USER); }
+      // Roles can change and tokens expire: confirm with the server.
+      // Stay on the loading screen until the server answers, so an expired token
+      // never flashes the dashboard before the redirect to login.
+      authApi.me()
+        .then((me) => {
+          const fresh = toUser(me);
+          localStorage.setItem(LS_USER, JSON.stringify(fresh));
+          setUser(fresh);
+        })
+        .catch((err) => console.warn('Could not refresh session:', err))
+        .finally(() => setIsLoading(false));
+      return;
+    }
+    localStorage.removeItem(LS_USER);
+    setIsLoading(false);
   }, []);
 
   const login = async (email: string, password: string) => {
@@ -169,6 +161,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const signup = async (email: string, password: string, name: string) => {
     const u = await backendSignup(email, password, name);
+    toast.info("We sent a verification link to your email.");
     setUser(u);
     return { needsVerification: false };
   };

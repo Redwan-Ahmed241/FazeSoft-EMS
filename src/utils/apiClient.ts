@@ -47,7 +47,10 @@ class ApiClient {
 
   private async handleResponse<T>(response: Response): Promise<T> {
     // Handle 401 - Token expired or invalid
-    if (response.status === 401) {
+    // A 401 with no token is a failed login, not an expired session.
+    // Login and signup answer 401 for a wrong password: show that message instead.
+    const isCredentialCall = /\/auth\/(login|signup)$/.test(response.url);
+    if (response.status === 401 && localStorage.getItem('token') && !isCredentialCall) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       localStorage.removeItem('fazemate_user');
@@ -58,15 +61,8 @@ class ApiClient {
 
     // Handle 403 - Forbidden or Unauthenticated
     if (response.status === 403) {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        localStorage.removeItem('user');
-        localStorage.removeItem('fazemate_user');
-        const base = window.location.pathname.startsWith('/ems') ? '/ems/' : '/';
-        window.location.href = base;
-        throw new Error('Session expired. Please login again.');
-      }
-      throw new Error('You do not have permission to access this resource');
+      const detail = await response.json().then((d) => d.detail).catch(() => null);
+      throw new Error(detail || 'You do not have permission to access this resource');
     }
 
     // Handle 500+ server errors

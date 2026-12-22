@@ -11,6 +11,12 @@ export const taskApi = {
   listByProject: (projectId: string) =>
     apiClient.get<TaskOut[]>(`/projects/${projectId}/tasks`),
 
+  // Tasks assigned to the logged-in user, across all projects
+  mine: () => apiClient.get<TaskOut[]>("/tasks/mine"),
+
+  // Staff: all tasks. Others: their department's.
+  team: () => apiClient.get<TaskOut[]>("/tasks/team"),
+
   // Get single task
   get: (projectId: string, taskId: string) =>
     apiClient.get<TaskOut>(`/projects/${projectId}/tasks/${taskId}`),

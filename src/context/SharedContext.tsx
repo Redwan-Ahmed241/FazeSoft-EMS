@@ -1,3 +1,11 @@
+import { useMemo } from "react";
+import { taskApi } from "../api/tasks";
+import type { TaskOut } from "../types/task";
+import { toast } from "sonner@2.0.3";
+import type { UserOut } from "../types/auth";
+import { jobsApi } from "../api/jobs";
+import { notificationApi } from "../api/notifications";
+import { interviewApi } from "../api/interviews";
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { candidateApi } from "../api/candidates";
 import { getToken } from "../api/client";
@@ -146,7 +154,8 @@ function mapApiJob(j: any): JobPost {
     type: j.employment_type ?? j.type ?? "Full-time",
     applicants: j.applicants ?? 0,
     views: j.views ?? 0,
-    status: j.status ?? "Active",
+    // The database calls a closed job "Archived".
+    status: j.status === "Archived" ? "Closed" : (j.status ?? "Active"),
     postedDate: j.created_at ? new Date(j.created_at).toISOString().split("T")[0] : (j.posted_date ?? j.postedDate ?? new Date().toISOString().split("T")[0]),
     salary: j.salary_range ?? j.salary ?? "Competitive",
     platforms: j.platforms ?? [],
@@ -165,6 +174,51 @@ function mapApiNotification(n: any): NotificationData {
     isRead: n.is_read ?? false,
     createdAt: n.created_at ?? new Date().toISOString(),
   };
+}
+
+function toApiJob(j: Partial<JobPost>) {
+  return {
+    title: j.title,
+    department: j.department,
+    location: j.location,
+    employment_type: j.type,
+    salary_range: j.salary,
+    description: j.description,
+    requirements: j.requirements,
+    platforms: j.platforms,
+    status: j.status === undefined ? undefined : j.status === "Active" ? "Active" as const : "Archived" as const,
+  };
+}
+
+function mapApiEmployee(u: UserOut): EmployeeData {
+  const role = (u.role || "").toLowerCase();
+  return {
+    id: u.id,
+    name: u.full_name || u.email,
+    email: u.email,
+    jobTitle: u.job_title || "Staff",
+    role: ["admin", "cto", "head_of_operations"].includes(role) ? "Super Admin"
+      : ["hr", "hr_manager"].includes(role) ? "HR Manager"
+      : role === "candidate" || !role ? "Viewer" : "Employee",
+    status: u.employment_status || "Permanent",
+    statusColor: "bg-green-100 text-green-700",
+    securityStatus: "Verified",
+    avatar: u.avatar || "",
+    department: u.department || "General",
+    employee_id: "",
+    joining_date: "",
+    employment_status: u.employment_status || "Active",
+  };
+}
+
+// Role names as stored on the server (role.name). Anything else is refused, not guessed.
+// "Employee" is deliberately absent: it covers many server roles (Senior_Backend, Intern, ...),
+// and picking one here would overwrite the person's real role. Use the Roles page for those.
+function toApiRole(uiRole: string) {
+  const map = { "Super Admin": "CTO", "HR Manager": "HR", "Viewer": "Candidate" } as const;
+  const role = map[uiRole as keyof typeof map];
+  if (!role) throw new Error(`Use the Roles page to set "${uiRole}": it keeps the person's specific role.`);
+  return role;
 }
 
 interface SharedContextType {
@@ -193,8 +247,6 @@ interface SharedContextType {
   deleteJob: (id: number) => Promise<void>;
   // Employee portal: tasks
   tasks: TaskData[];
-  updateTaskStatus: (id: string, status: TaskStatus) => void;
-  updateTaskProgress: (id: string, progress: number) => void;
 }
 
 const SharedContext = createContext<SharedContextType | null>(null);
@@ -202,122 +254,27 @@ const SharedContext = createContext<SharedContextType | null>(null);
 const LS_INTERVIEWS = "fazemate_interviews";
 const LS_NOTIFICATIONS = "fazemate_notifications";
 const LS_JOBS = "fazemate_jobs";
-const LS_TASKS = "fazemate_tasks";
 
-// ── Employee portal: task seeding ────────────────────────────
-const TASK_TEMPLATES: Array<{ title: string; description: string; priority: TaskPriority }> = [
-  { title: "Complete onboarding checklist", description: "Finish all onboarding items including compliance training and tool access setup.", priority: "high" },
-  { title: "Prepare weekly status report", description: "Summarize progress, blockers, and next steps for the team lead.", priority: "medium" },
-  { title: "Refactor legacy module", description: "Clean up the legacy module and improve maintainability for the next release.", priority: "high" },
-  { title: "Attend daily team standup", description: "Daily 15-minute sync to align on progress and unblock teammates.", priority: "low" },
-  { title: "Write technical documentation", description: "Document the recently shipped feature for the internal knowledge base.", priority: "medium" },
-  { title: "Code review — open PRs", description: "Review pull requests from the team and leave constructive feedback.", priority: "medium" },
-  { title: "Fix critical bug in checkout flow", description: "Resolve the reported crash in the checkout flow before the next deploy.", priority: "high" },
-  { title: "Update handbook section", description: "Refresh the remote-work policy section of the employee handbook.", priority: "low" },
-  { title: "Prep for performance review", description: "Gather data and notes ahead of the quarterly review session.", priority: "medium" },
-  { title: "Optimize dashboard load time", description: "Reduce bundle size and improve initial render speed of the main dashboard.", priority: "high" },
-  { title: "Draft quarterly goals", description: "Write down measurable goals for the upcoming quarter with your manager.", priority: "medium" },
-  { title: "Run regression tests", description: "Execute the regression suite and report any failing cases.", priority: "high" },
-  { title: "Update skill profile", description: "Refresh skills and certifications on your employee profile.", priority: "low" },
-  { title: "Review security training", description: "Complete the mandatory annual security awareness training.", priority: "high" },
-];
+// Server task → the shape the employee pages use.
+const TASK_STATUS = { "Todo": "assigned", "In Progress": "in_progress", "Done": "completed" } as const;
 
-function hashString(str: string): number {
-  let h = 0;
-  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
-  return Math.abs(h);
-}
-
-interface TaskAssigneeSeed {
-  name: string;
-  email: string;
-  department?: string;
-}
-
-function generateTasksForAssignee(a: TaskAssigneeSeed): TaskData[] {
-  const seed = hashString((a.email || a.name || "").toLowerCase());
-  const dept = a.department || "General";
-  const today = new Date();
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  const tasks: TaskData[] = [];
-
-  // 5 tasks per person, deterministic per email
-  for (let i = 0; i < 5; i++) {
-    const tpl = TASK_TEMPLATES[(seed + i * 3) % TASK_TEMPLATES.length];
-    const roll = (seed + i * 7) % 10;
-    let status: TaskStatus;
-    if (roll < 3) status = "completed";
-    else if (roll < 6) status = "in_progress";
-    else status = "assigned";
-
-    const due = new Date(today);
-    due.setDate(due.getDate() + ((seed + i * 7) % 20) - 5); // -5 .. +14 days
-    const created = new Date(today);
-    created.setDate(created.getDate() - ((seed + i * 5) % 30) - 1);
-
-    let completedAt: string | null = null;
-    let progress = 0;
-    if (status === "completed") {
-      const done = new Date(today);
-      done.setDate(done.getDate() - ((seed + i) % 10));
-      completedAt = iso(done);
-      progress = 100;
-    } else if (status === "in_progress") {
-      progress = 20 + ((seed + i * 13) % 60);
-    }
-
-    tasks.push({
-      id: `${a.email || a.name}-${seed}-${i}`,
-      title: tpl.title,
-      description: tpl.description,
-      status,
-      priority: tpl.priority,
-      dueDate: iso(due),
-      assigneeEmail: a.email || "",
-      assigneeName: a.name || "Employee",
-      department: dept,
-      createdBy: "HR Team",
-      createdAt: iso(created),
-      completedAt,
-      progress,
-    });
-  }
-  return tasks;
-}
-
-function mapApiTask(t: any): TaskData {
+function mapApiTask(t: TaskOut, people: Map<string, EmployeeData>): TaskData {
+  const person = people.get(t.assigned_to);
+  const done = t.status === "Done";
   return {
-    id: String(t.id),
-    title: t.title ?? "",
-    description: t.description ?? "",
-    status: (t.status as TaskStatus) ?? "assigned",
-    priority: (t.priority as TaskPriority) ?? "medium",
-    dueDate: t.due_date ?? "",
-    assigneeEmail: t.assignee_email ?? "",
-    assigneeName: t.assignee_name ?? "",
-    department: t.department ?? "",
-    createdBy: t.created_by ?? "",
-    createdAt: t.created_at ?? "",
-    completedAt: t.completed_at ?? null,
-    progress: t.progress ?? 0,
-  };
-}
-
-function toApiTask(t: TaskData): Record<string, unknown> {
-  return {
-    id: t.id,
+    id: t.task_id,
     title: t.title,
     description: t.description,
-    status: t.status,
-    priority: t.priority,
-    due_date: t.dueDate,
-    assignee_email: t.assigneeEmail,
-    assignee_name: t.assigneeName,
-    department: t.department,
-    created_by: t.createdBy,
-    created_at: t.createdAt,
-    completed_at: t.completedAt,
-    progress: t.progress,
+    status: TASK_STATUS[t.status as keyof typeof TASK_STATUS] ?? "assigned",
+    priority: t.priority.toLowerCase() as TaskPriority,
+    dueDate: t.deadline,
+    assigneeEmail: person?.email ?? "",
+    assigneeName: person?.name ?? "",
+    department: person?.department ?? "",
+    createdBy: people.get(t.assigned_by)?.name ?? "",
+    createdAt: t.created_at.slice(0, 10),
+    completedAt: done ? t.updated_at.slice(0, 10) : null,
+    progress: done ? 100 : t.status === "In Progress" ? 50 : 0,
   };
 }
 
@@ -328,451 +285,97 @@ export function SharedProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<NotificationData[]>([]);
   const [employees, setEmployees] = useState<EmployeeData[]>([]);
   const [jobs, setJobs] = useState<JobPost[]>([]);
-  const [tasks, setTasks] = useState<TaskData[]>([]);
-  const [tasksReady, setTasksReady] = useState(false);
+  const [serverTasks, setServerTasks] = useState<TaskOut[]>([]);
   const [candidatesLoading, setCandidatesLoading] = useState(true);
   const [candidatesError, setCandidatesError] = useState<string | null>(null);
 
-  const useSupabase = !!import.meta.env.VITE_SUPABASE_URL;
+  // Matches the server's rules; the server is what actually enforces them.
+  const isStaff = user?.role === "hr" || user?.role === "admin";
+  const isInternal = !!user && user.role !== "candidate";
 
-  // ── 1. Fetch candidates ──
+  // ── 1. Fetch candidates (the server returns only what this user may see) ──
   useEffect(() => {
-    const loadCandidates = async () => {
-      if (!user) return;
-      if (useSupabase) {
-        try {
-          const { supabase } = await import("../utils/supabase");
-          let query = supabase.from("candidates").select("*");
-          
-          // RBAC listing check
-          if (user.role !== "hr") {
-            query = query.eq("email", user.email);
-          } else {
-            query = query.order("ai_score", { ascending: false });
-          }
-
-          const { data, error } = await query;
-          if (error) throw new Error(error.message);
-          setCandidates((data || []).map(mapApiCandidate));
-          setCandidatesError(null);
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : "Failed to load candidates";
-          setCandidatesError(message);
-        } finally {
-          setCandidatesLoading(false);
-        }
-      } else {
-        const token = getToken();
-        if (!token) {
-          setCandidatesLoading(false);
-          return;
-        }
-        try {
-          const apiCandidates = await candidateApi.list();
-          // Filter locally for role
-          const filtered = user.role === "hr"
-            ? apiCandidates
-            : apiCandidates.filter((c: CandidateApiData) => c.email === user.email);
-          setCandidates(filtered.map(mapApiCandidate));
-          setCandidatesError(null);
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : "Failed to load candidates";
-          setCandidatesError(message);
-        } finally {
-          setCandidatesLoading(false);
-        }
-      }
-    };
-
-    loadCandidates();
+    if (!user) return;
+    candidateApi.list()
+      .then((rows) => {
+        setCandidates(rows.map(mapApiCandidate));
+        setCandidatesError(null);
+      })
+      .catch((err: unknown) => {
+        setCandidatesError(err instanceof Error ? err.message : "Failed to load candidates");
+      })
+      .finally(() => setCandidatesLoading(false));
   }, [user]);
 
   // ── 2. Fetch interviews ──
   useEffect(() => {
-    const loadInterviews = async () => {
-      if (!user) return;
-      if (useSupabase) {
-        try {
-          const { supabase } = await import("../utils/supabase");
-          let query = supabase.from("interviews").select("*");
-          
-          if (user.role !== "hr") {
-            query = query.ilike("candidate_email", user.email);
-          }
-
-          const { data, error } = await query;
-          if (error) throw new Error(error.message);
-          setInterviews((data || []).map(mapApiInterview));
-        } catch (err) {
-          console.error("Failed to load interviews:", err);
-        }
-      } else {
-        const stored = localStorage.getItem(LS_INTERVIEWS);
-        if (stored) {
-          const all = JSON.parse(stored).map(mapApiInterview);
-          const filtered = user.role === "hr"
-            ? all
-            : all.filter((i: any) => i.candidateEmail?.toLowerCase() === user.email?.toLowerCase());
-          setInterviews(filtered);
-        } else {
-          localStorage.setItem(LS_INTERVIEWS, JSON.stringify([]));
-          setInterviews([]);
-        }
-      }
-    };
-
-    loadInterviews();
+    if (!user) return;
+    interviewApi.list()
+      .then((rows) => setInterviews(rows.map(mapApiInterview)))
+      .catch((err) => console.error("Failed to load interviews:", err));
   }, [user]);
 
   // ── 3. Fetch notifications ──
-  const loadNotifications = async () => {
-    if (!user) return;
-    if (useSupabase) {
-      try {
-        const { supabase } = await import("../utils/supabase");
-        const { data, error } = await supabase
-          .from("notifications")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false });
-        if (error) throw new Error(error.message);
-        setNotifications((data || []).map(mapApiNotification));
-      } catch (err) {
-        console.error("Failed to load notifications:", err);
-      }
-    } else {
-      const stored = localStorage.getItem(LS_NOTIFICATIONS) || "[]";
-      const list = JSON.parse(stored).filter((n: any) => n.user_id === user.id);
-      setNotifications(list.map(mapApiNotification));
-    }
-  };
-
   useEffect(() => {
-    loadNotifications();
+    if (!user) return;
+    notificationApi.list()
+      .then((rows) => setNotifications(rows.map(mapApiNotification)))
+      .catch((err) => console.error("Failed to load notifications:", err));
   }, [user]);
 
   // ── 3.5 Fetch employees ──
   useEffect(() => {
-    const loadEmployees = async () => {
-      if (!user) return;
-      try {
-        if (useSupabase) {
-          const { supabase } = await import("../utils/supabase");
-          const { data, error } = await supabase
-            .from("profiles")
-            .select("id, name, email, job_title, role, avatar, department, employee_id, joining_date, employment_status")
-            .neq("role", "candidate");
-            
-          if (error) throw error;
-          
-          if (data && data.length > 0) {
-            const mapped: EmployeeData[] = data.map((p: any) => ({
-              id: p.id,
-              name: p.name || "Unknown",
-              email: p.email || "",
-              jobTitle: p.job_title || "Staff",
-              role: p.role === "admin" ? "Super Admin" : p.role === "hr" ? "HR Manager" : p.role === "employee" ? "Employee" : "Viewer",
-              status: p.employment_status || "Permanent",
-              statusColor: "bg-green-100 text-green-700",
-              securityStatus: "Verified",
-              avatar: p.avatar || "",
-              department: p.department || "",
-              employee_id: p.employee_id || "",
-              joining_date: p.joining_date || "",
-              employment_status: p.employment_status || "Active",
-            }));
-            setEmployees(mapped);
-            return;
-          }
-          // If the Supabase profiles table has no staff rows, fall back to
-          // local accounts (mirrors the fallback used for jobs/notifications).
-        }
-        {
-          // Local storage fallback
-          const accountsStr = localStorage.getItem("fazemate_accounts");
-          if (accountsStr) {
-            const accounts = JSON.parse(accountsStr);
-            const staff = accounts.filter((a: any) => a.role !== "candidate");
-            if (staff.length > 0) {
-              const mapped: EmployeeData[] = staff.map((p: any, idx: number) => ({
-                id: p.id || p.email || idx,
-                name: p.name || "Unknown",
-                email: p.email || "",
-                jobTitle: p.jobTitle || p.job_title || "Staff",
-                role: p.role === "admin" ? "Super Admin" : p.role === "hr" ? "HR Manager" : p.role === "employee" ? "Employee" : "Viewer",
-                status: p.employment_status || "Permanent",
-                statusColor: "bg-green-100 text-green-700",
-                securityStatus: "Verified",
-                avatar: p.avatar || "",
-                department: p.department || "",
-                employee_id: p.employee_id || "",
-                joining_date: p.joining_date || "",
-                employment_status: p.employment_status || "Active",
-              }));
-              setEmployees(mapped);
-            }
-          }
-        }
-      } catch (error) {
-        console.error("Error fetching employees:", error);
-      }
-    };
-    loadEmployees();
+    if (!isInternal) return;
+    authApi.listUsers()
+      .then((rows) =>
+        setEmployees(rows.map(mapApiEmployee).filter((e) => e.role !== "Viewer"))
+      )
+      .catch((err) => console.error("Failed to load employees:", err));
   }, [user]);
 
-  // ── 3.5b Employee portal: load & seed tasks ──
+  // ── 3.5b Employee portal: tasks ──
   useEffect(() => {
-    const loadTasks = async () => {
-      if (!user) return;
-      let list: TaskData[] = [];
-      if (useSupabase) {
-        try {
-          const { supabase } = await import("../utils/supabase");
-          const { data, error } = await supabase.from("tasks").select("*");
-          if (!error && data && data.length > 0) list = (data as any[]).map(mapApiTask);
-        } catch (err) {
-          console.warn("Failed to load tasks from Supabase:", err);
-        }
-      }
-      if (list.length === 0) {
-        const stored = localStorage.getItem(LS_TASKS);
-        if (stored) {
-          try { list = JSON.parse(stored); } catch { list = []; }
-        }
-      }
-
-      let changed = false;
-      // Seed tasks for every staff member that doesn't have any yet
-      const staff: TaskAssigneeSeed[] = employees
-        .filter((e) => e.email && e.role !== "Viewer")
-        .map((e) => ({ name: e.name, email: e.email, department: e.department }));
-      for (const emp of staff) {
-        const key = emp.email.toLowerCase();
-        const has = list.some((t) => t.assigneeEmail.toLowerCase() === key);
-        if (!has) {
-          list = list.concat(generateTasksForAssignee(emp));
-          changed = true;
-        }
-      }
-      // Ensure the logged-in employee always has tasks (even without a directory row)
-      if (user.role === "employee" && user.email) {
-        const key = user.email.toLowerCase();
-        const has = list.some((t) => t.assigneeEmail.toLowerCase() === key);
-        if (!has) {
-          list = list.concat(generateTasksForAssignee({
-            name: user.name || user.email.split("@")[0],
-            email: user.email,
-            department: user.department || "General",
-          }));
-          changed = true;
-        }
-      }
-
-      if (changed) setTasks(list);
-      else setTasks(list.length ? list : []);
-      setTasksReady(true);
-    };
-    loadTasks();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, employees]);
-
-  // Persist tasks whenever they change (localStorage always, Supabase when available)
-  useEffect(() => {
-    if (!tasksReady) return;
-    localStorage.setItem(LS_TASKS, JSON.stringify(tasks));
-    if (useSupabase && tasks.length > 0) {
-      import("../utils/supabase").then(async ({ supabase }) => {
-        try {
-          await supabase.from("tasks").upsert(tasks.map(toApiTask), { onConflict: "id" });
-        } catch (err: unknown) {
-          console.warn("Failed to sync tasks to Supabase:", err);
-        }
-      });
+    if (!isInternal) {
+      setServerTasks([]);
+      return;
     }
-  }, [tasks, tasksReady, useSupabase]);
+    taskApi.team()
+      .then(setServerTasks)
+      .catch((err) => console.error("Failed to load tasks:", err));
+  }, [user]);
 
-  const updateTaskStatus = (id: string, status: TaskStatus) => {
-    setTasks((prev) =>
-      prev.map((t) => {
-        if (t.id !== id) return t;
-        const today = new Date().toISOString().slice(0, 10);
-        if (status === "completed") {
-          return { ...t, status, progress: 100, completedAt: t.completedAt || today };
-        }
-        if (status === "in_progress") {
-          return { ...t, status, progress: t.progress > 0 && t.progress < 100 ? t.progress : 10, completedAt: null };
-        }
-        // assigned
-        return { ...t, status, completedAt: null };
-      })
-    );
-  };
-
-  const updateTaskProgress = (id: string, progress: number) => {
-    setTasks((prev) =>
-      prev.map((t) => {
-        if (t.id !== id) return t;
-        const clamped = Math.max(0, Math.min(100, Math.round(progress)));
-        if (clamped >= 100) {
-          return { ...t, progress: 100, status: "completed", completedAt: t.completedAt || new Date().toISOString().slice(0, 10) };
-        }
-        return { ...t, progress: clamped, status: clamped > 0 ? "in_progress" : t.status };
-      })
-    );
-  };
+  const tasks = useMemo(() => {
+    const people = new Map(employees.map((e) => [String(e.id), e]));
+    return serverTasks.map((t) => mapApiTask(t, people));
+  }, [serverTasks, employees]);
 
   // ── 3.6 Fetch jobs ──
   useEffect(() => {
-    const loadJobs = async () => {
-      if (!user) return;
-      if (useSupabase) {
-        try {
-          const { supabase } = await import("../utils/supabase");
-          const { data, error } = await supabase
-            .from("jobs")
-            .select("*")
-            .order("created_at", { ascending: false });
-          if (error) throw new Error(error.message);
-          const mapped = (data || []).map(mapApiJob);
-          setJobs(mapped);
-          // Sync to localStorage so the public /career portal can read them
-          localStorage.setItem(LS_JOBS, JSON.stringify(mapped));
-        } catch (err) {
-          console.error("Failed to load jobs from Supabase:", err);
-          loadLocalJobs();
-        }
-      } else {
-        loadLocalJobs();
-      }
-    };
-
-    const loadLocalJobs = () => {
-      const stored = localStorage.getItem(LS_JOBS);
-      if (stored) {
-        setJobs(JSON.parse(stored).map(mapApiJob));
-      } else {
-        const initialMockJobs: JobPost[] = [
-          {
-            id: 1,
-            title: "Senior Frontend Developer",
-            department: "Engineering",
-            location: "Remote",
-            type: "Full-time",
-            applicants: 45,
-            views: 342,
-            status: "Active",
-            postedDate: "2024-02-20",
-            salary: "$90k - $120k",
-            platforms: ["LinkedIn", "Company Site"],
-            description: "We are looking for a Senior Frontend Developer to build cutting-edge web applications using React, TypeScript, and modern frontend technologies.",
-          },
-          {
-            id: 2,
-            title: "Product Manager",
-            department: "Product",
-            location: "New York, NY",
-            type: "Full-time",
-            applicants: 28,
-            views: 215,
-            status: "Active",
-            postedDate: "2024-02-18",
-            salary: "$100k - $140k",
-            platforms: ["LinkedIn", "Indeed", "Company Site"],
-            description: "Seeking an experienced Product Manager to lead cross-functional teams and drive product strategy from ideation to launch.",
-          },
-          {
-            id: 3,
-            title: "UX/UI Designer",
-            department: "Design",
-            location: "Hybrid",
-            type: "Full-time",
-            applicants: 67,
-            views: 489,
-            status: "Active",
-            postedDate: "2024-02-15",
-            salary: "$70k - $95k",
-            platforms: ["LinkedIn", "Company Site", "Behance"],
-            description: "Join our design team to create beautiful, intuitive user experiences across our product suite.",
-          },
-          {
-            id: 4,
-            title: "Backend Developer",
-            department: "Engineering",
-            location: "Remote",
-            type: "Contract",
-            applicants: 33,
-            views: 267,
-            status: "Draft",
-            postedDate: "2024-02-22",
-            salary: "$80k - $110k",
-            platforms: ["LinkedIn"],
-            description: "Looking for a Backend Developer proficient in Node.js, Python, and cloud infrastructure.",
-          },
-          {
-            id: 5,
-            title: "Data Analyst",
-            department: "Analytics",
-            location: "San Francisco, CA",
-            type: "Full-time",
-            applicants: 52,
-            views: 398,
-            status: "Active",
-            postedDate: "2024-02-12",
-            salary: "$75k - $100k",
-            platforms: ["LinkedIn", "Indeed", "Company Site"],
-            description: "We need a Data Analyst to transform complex datasets into actionable insights that drive business decisions.",
-          },
-          {
-            id: 6,
-            title: "DevOps Engineer",
-            department: "Engineering",
-            location: "Remote",
-            type: "Full-time",
-            applicants: 19,
-            views: 156,
-            status: "Closed",
-            postedDate: "2024-01-30",
-            salary: "$95k - $130k",
-            platforms: ["LinkedIn", "Company Site"],
-            description: "Seeking a DevOps Engineer to build and maintain CI/CD pipelines, manage cloud infrastructure, and ensure system reliability.",
-          },
-        ];
-        localStorage.setItem(LS_JOBS, JSON.stringify(initialMockJobs));
-        setJobs(initialMockJobs);
-      }
-    };
-
-    loadJobs();
-  }, [user, useSupabase]);
+    if (!isStaff) return;
+    jobsApi.list()
+      .then((rows) => setJobs(rows.map(mapApiJob)))
+      .catch((err) => console.error("Failed to load jobs:", err));
+  }, [user]);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   // ── 4. Notifications actions ──
   const markAsRead = async (id: number) => {
-    if (useSupabase) {
-      const { supabase } = await import("../utils/supabase");
-      await supabase.from("notifications").update({ is_read: true }).eq("id", id);
-    } else {
-      const stored = JSON.parse(localStorage.getItem(LS_NOTIFICATIONS) || "[]");
-      const updated = stored.map((n: any) => n.id === id ? { ...n, is_read: true } : n);
-      localStorage.setItem(LS_NOTIFICATIONS, JSON.stringify(updated));
+    try {
+      await notificationApi.markAsRead(id, { is_read: true });
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    } catch (err) {
+      console.error("Failed to mark notification as read:", err);
     }
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-    );
   };
 
   const markAllAsRead = async () => {
-    if (!user) return;
-    if (useSupabase) {
-      const { supabase } = await import("../utils/supabase");
-      await supabase.from("notifications").update({ is_read: true }).eq("user_id", user.id);
-    } else {
-      const stored = JSON.parse(localStorage.getItem(LS_NOTIFICATIONS) || "[]");
-      const updated = stored.map((n: any) => n.user_id === user.id ? { ...n, is_read: true } : n);
-      localStorage.setItem(LS_NOTIFICATIONS, JSON.stringify(updated));
+    try {
+      await notificationApi.markAllAsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    } catch (err) {
+      console.error("Failed to mark notifications as read:", err);
     }
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
   };
 
   const sendNotification = async (
@@ -781,160 +384,51 @@ export function SharedProvider({ children }: { children: ReactNode }) {
     message: string,
     type: NotificationData["type"]
   ) => {
-    const newNotifyRow = {
-      id: Date.now() + Math.floor(Math.random() * 100),
-      user_id: targetUserId,
-      title,
-      message,
-      type,
-      is_read: false,
-      created_at: new Date().toISOString(),
-    };
-
-    if (useSupabase) {
-      const { supabase } = await import("../utils/supabase");
-      await supabase.from("notifications").insert([newNotifyRow]);
-    } else {
-      const stored = JSON.parse(localStorage.getItem(LS_NOTIFICATIONS) || "[]");
-      stored.unshift(newNotifyRow);
-      localStorage.setItem(LS_NOTIFICATIONS, JSON.stringify(stored));
-    }
-
+    const created = await notificationApi.create({ user_id: targetUserId, title, message, type });
     if (user && targetUserId === user.id) {
-      setNotifications((prev) => [mapApiNotification(newNotifyRow), ...prev]);
+      setNotifications((prev) => [mapApiNotification(created), ...prev]);
     }
   };
 
+  // Best effort: a candidate may not have an account yet.
   const notifyCandidateByEmail = async (
     candidateEmail: string,
     title: string,
     message: string,
     type: NotificationData["type"]
   ) => {
-    // Look up user ID of the candidate in profiles
-    if (useSupabase) {
-      const { supabase } = await import("../utils/supabase");
-      const { data } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("email", candidateEmail)
-        .maybeSingle();
-      if (data?.id) {
-        await sendNotification(data.id, title, message, type);
-      }
-    } else {
-      const accounts = JSON.parse(localStorage.getItem("fazemate_accounts") || "[]");
-      const matched = accounts.find((a: any) => a.email === candidateEmail);
-      if (matched?.id) {
-        await sendNotification(matched.id, title, message, type);
-      }
+    if (!isStaff || !candidateEmail) return;
+    try {
+      await notificationApi.create({ user_email: candidateEmail, title, message, type });
+    } catch (err) {
+      console.warn("Candidate was not notified:", err);
     }
   };
 
   // ── 5. Candidate Actions ──
   const addCandidate = async (candidate: Omit<CandidateData, "id"> & { id?: number }) => {
+    const fields = {
+      name: candidate.name,
+      phone: candidate.phone,
+      position: candidate.position,
+      ai_score: candidate.aiScore,
+      experience: candidate.experience,
+      skills: candidate.skills,
+      education: candidate.education || [],
+      certifications: candidate.certifications || [],
+      status: candidate.status,
+      avatar: candidate.avatar,
+      applied_date: candidate.appliedDate,
+      match_reasons: candidate.matchReasons ?? [],
+    };
     try {
-      if (useSupabase) {
-        const { supabase } = await import("../utils/supabase");
-
-        // Base payload — columns guaranteed to exist in the original schema
-        const basePayload: Record<string, unknown> = {
-          name: candidate.name,
-          phone: candidate.phone,
-          position: candidate.position,
-          ai_score: candidate.aiScore,
-          experience: candidate.experience,
-          skills: candidate.skills,
-          status: candidate.status,
-          avatar: candidate.avatar,
-          applied_date: candidate.appliedDate,
-          match_reasons: candidate.matchReasons,
-        };
-
-        // Extended payload — needs migration v2 (adds education + certifications columns)
-        const extendedPayload: Record<string, unknown> = {
-          ...basePayload,
-          education: candidate.education || [],
-          certifications: candidate.certifications || [],
-        };
-
-        // Helper: save with extended fields, retry with base if schema cache error
-        const saveCandidate = async (isUpdate: boolean, existingId?: number) => {
-          const doSave = async (payload: Record<string, unknown>) => {
-            if (isUpdate && existingId) {
-              return supabase.from("candidates")
-                .update({ ...payload, updated_at: new Date().toISOString() })
-                .eq("id", existingId).select();
-            }
-            return supabase.from("candidates")
-              .insert([{ ...payload, email: candidate.email }]).select();
-          };
-
-          let result = await doSave(extendedPayload);
-          if (result.error?.message?.includes("schema cache")) {
-            // Missing columns — run supabase_migration_v2.sql to fix permanently
-            console.warn("[FazeMate] Retrying without education/certifications — run supabase_migration_v2.sql");
-            result = await doSave(basePayload);
-          }
-          return result;
-        };
-
-        const { data: existing } = await supabase
-          .from("candidates").select("id").eq("email", candidate.email).maybeSingle();
-
-        if (existing) {
-          const { data, error } = await saveCandidate(true, existing.id);
-          if (error) throw new Error(error.message);
-          if (data && data.length > 0) {
-            setCandidates((prev) =>
-              prev.map((c) => (c.email === candidate.email ? mapApiCandidate(data[0]) : c))
-            );
-          }
-        } else {
-          const { data, error } = await saveCandidate(false);
-          if (error) throw new Error(error.message);
-          if (data && data.length > 0) {
-            setCandidates((prev) => [mapApiCandidate(data[0]), ...prev]);
-          }
-        }
+      const existing = candidates.find((c) => c.email === candidate.email);
+      if (existing) {
+        const saved = await candidateApi.update(existing.id, fields);
+        setCandidates((prev) => prev.map((c) => (c.id === existing.id ? mapApiCandidate(saved) : c)));
       } else {
-        const existing = candidates.find(c => c.email === candidate.email);
-        if (existing) {
-          const apiData = await candidateApi.update(existing.id, {
-            name: candidate.name,
-            phone: candidate.phone,
-            position: candidate.position,
-            ai_score: candidate.aiScore,
-            experience: candidate.experience,
-            skills: candidate.skills,
-            education: candidate.education || [],
-            certifications: candidate.certifications || [],
-            status: candidate.status,
-            avatar: candidate.avatar,
-            applied_date: candidate.appliedDate,
-            match_reasons: candidate.matchReasons,
-          });
-          setCandidates((prev) =>
-            prev.map((c) => (c.id === existing.id ? mapApiCandidate(apiData) : c))
-          );
-        } else {
-          const apiData = await candidateApi.create({
-            name: candidate.name,
-            email: candidate.email,
-            phone: candidate.phone,
-            position: candidate.position,
-            ai_score: candidate.aiScore,
-            experience: candidate.experience,
-            skills: candidate.skills,
-            education: candidate.education || [],
-            certifications: candidate.certifications || [],
-            status: candidate.status,
-            avatar: candidate.avatar,
-            applied_date: candidate.appliedDate,
-            match_reasons: candidate.matchReasons ?? [],
-          });
-          setCandidates((prev) => [mapApiCandidate(apiData), ...prev]);
-        }
+        const saved = await candidateApi.create({ ...fields, email: candidate.email });
+        setCandidates((prev) => [mapApiCandidate(saved), ...prev]);
       }
     } catch (err) {
       console.error("Failed to add or update candidate:", err);
@@ -955,16 +449,7 @@ export function SharedProvider({ children }: { children: ReactNode }) {
     );
 
     try {
-      if (useSupabase) {
-        const { supabase } = await import("../utils/supabase");
-        const { error } = await supabase
-          .from("candidates")
-          .update({ status, updated_at: new Date().toISOString() })
-          .eq("id", id);
-        if (error) throw new Error(error.message);
-      } else {
-        await candidateApi.updateStatus(id, status);
-      }
+      await candidateApi.updateStatus(id, status);
 
       // Generate trigger notifications
       let title = "Application Status Update";
@@ -996,21 +481,19 @@ export function SharedProvider({ children }: { children: ReactNode }) {
       await notifyCandidateByEmail(target.email, title, msg, type);
     } catch (err) {
       console.error("Failed to sync candidate status:", err);
+      // Put the old status back so the screen matches the server.
+      setCandidates((prev) => prev.map((c) => (c.id === id ? { ...c, status: target.status } : c)));
     }
   };
 
   const deleteCandidate = async (id: number) => {
+    const removed = candidates.find((c) => c.id === id);
     setCandidates((prev) => prev.filter((c) => c.id !== id));
     try {
-      if (useSupabase) {
-        const { supabase } = await import("../utils/supabase");
-        const { error } = await supabase.from("candidates").delete().eq("id", id);
-        if (error) throw new Error(error.message);
-      } else {
-        await candidateApi.delete(id);
-      }
+      await candidateApi.delete(id);
     } catch (err) {
       console.error("Failed to delete candidate:", err);
+      if (removed) setCandidates((prev) => [removed, ...prev]);
     }
   };
 
@@ -1030,19 +513,7 @@ export function SharedProvider({ children }: { children: ReactNode }) {
     };
 
     try {
-      let inserted: InterviewData;
-      if (useSupabase) {
-        const { supabase } = await import("../utils/supabase");
-        const { data, error } = await supabase.from("interviews").insert([row]).select();
-        if (error) throw new Error(error.message);
-        inserted = mapApiInterview(data[0]);
-      } else {
-        const stored = JSON.parse(localStorage.getItem(LS_INTERVIEWS) || "[]");
-        const newInt = { ...row, id: Date.now() };
-        stored.push(newInt);
-        localStorage.setItem(LS_INTERVIEWS, JSON.stringify(stored));
-        inserted = mapApiInterview(newInt);
-      }
+      const inserted = mapApiInterview(await interviewApi.create(row));
 
       setInterviews((prev) => [...prev, inserted]);
 
@@ -1065,15 +536,7 @@ export function SharedProvider({ children }: { children: ReactNode }) {
     setInterviews((prev) => prev.filter((i) => i.id !== id));
 
     try {
-      if (useSupabase) {
-        const { supabase } = await import("../utils/supabase");
-        const { error } = await supabase.from("interviews").delete().eq("id", id);
-        if (error) throw new Error(error.message);
-      } else {
-        const stored = JSON.parse(localStorage.getItem(LS_INTERVIEWS) || "[]");
-        const updated = stored.filter((i: any) => i.id !== id);
-        localStorage.setItem(LS_INTERVIEWS, JSON.stringify(updated));
-      }
+      await interviewApi.delete(id);
 
       // Generate trigger notification
       await notifyCandidateByEmail(
@@ -1084,118 +547,38 @@ export function SharedProvider({ children }: { children: ReactNode }) {
       );
     } catch (err) {
       console.error("Failed to delete interview:", err);
+      setInterviews((prev) => (prev.some((i) => i.id === id) ? prev : [...prev, target]));
     }
   };
 
   const addJob = async (job: Omit<JobPost, "id"> & { id?: number }) => {
-    const newJob: JobPost = {
-      ...job,
-      id: job.id ?? Date.now(),
-      applicants: job.applicants ?? 0,
-      views: job.views ?? 0,
-      status: job.status ?? "Active",
-      postedDate: job.postedDate ?? new Date().toISOString().split("T")[0],
-    };
-
-    if (useSupabase) {
-      try {
-        const { supabase } = await import("../utils/supabase");
-        const row = {
-          title: newJob.title,
-          department: newJob.department,
-          description: newJob.description,
-          employment_type: newJob.type,
-          location: newJob.location,
-          salary_range: newJob.salary,
-          status: newJob.status,
-          platforms: newJob.platforms,
-          applicants: newJob.applicants,
-          views: newJob.views,
-          created_by: user?.id,
-        };
-        const { data, error } = await supabase.from("jobs").insert([row]).select();
-        if (error) throw new Error(error.message);
-        if (data && data[0]) {
-          setJobs((prev) => {
-            const updated = [mapApiJob(data[0]), ...prev];
-            localStorage.setItem(LS_JOBS, JSON.stringify(updated));
-            return updated;
-          });
-        }
-      } catch (err) {
-        console.error("Failed to add job to Supabase:", err);
-        saveLocalJob(newJob);
-      }
-    } else {
-      saveLocalJob(newJob);
+    try {
+      const created = await jobsApi.create(toApiJob(job));
+      setJobs((prev) => [mapApiJob(created), ...prev]);
+    } catch (err) {
+      console.error("Failed to add job:", err);
+      toast.error("The job was not saved.");
     }
-  };
-
-  const saveLocalJob = (newJob: JobPost) => {
-    const stored = JSON.parse(localStorage.getItem(LS_JOBS) || "[]");
-    stored.unshift(newJob);
-    localStorage.setItem(LS_JOBS, JSON.stringify(stored));
-    setJobs((prev) => [newJob, ...prev]);
   };
 
   const updateJob = async (id: number, updates: Partial<JobPost>) => {
-    setJobs((prev) => {
-      const updated = prev.map((j) => (j.id === id ? { ...j, ...updates } : j));
-      localStorage.setItem(LS_JOBS, JSON.stringify(updated));
-      return updated;
-    });
-
-    if (useSupabase) {
-      try {
-        const { supabase } = await import("../utils/supabase");
-        const row: Record<string, any> = {};
-        if (updates.title !== undefined) row.title = updates.title;
-        if (updates.department !== undefined) row.department = updates.department;
-        if (updates.description !== undefined) row.description = updates.description;
-        if (updates.type !== undefined) row.employment_type = updates.type;
-        if (updates.location !== undefined) row.location = updates.location;
-        if (updates.salary !== undefined) row.salary_range = updates.salary;
-        if (updates.status !== undefined) row.status = updates.status;
-        if (updates.platforms !== undefined) row.platforms = updates.platforms;
-        if (updates.applicants !== undefined) row.applicants = updates.applicants;
-        if (updates.views !== undefined) row.views = updates.views;
-
-        const { error } = await supabase.from("jobs").update(row).eq("id", id);
-        if (error) throw new Error(error.message);
-      } catch (err) {
-        console.error("Failed to update job in Supabase:", err);
-      }
+    try {
+      const saved = await jobsApi.update(id, toApiJob(updates));
+      setJobs((prev) => prev.map((j) => (j.id === id ? mapApiJob(saved) : j)));
+    } catch (err) {
+      console.error("Failed to update job:", err);
+      toast.error("The change was not saved.");
     }
-  };
-
-  const updateLocalJob = (id: number, updates: Partial<JobPost>) => {
-    const stored = JSON.parse(localStorage.getItem(LS_JOBS) || "[]");
-    const updated = stored.map((j: any) => (j.id === id ? { ...j, ...updates } : j));
-    localStorage.setItem(LS_JOBS, JSON.stringify(updated));
   };
 
   const deleteJob = async (id: number) => {
-    setJobs((prev) => {
-      const updated = prev.filter((j) => j.id !== id);
-      localStorage.setItem(LS_JOBS, JSON.stringify(updated));
-      return updated;
-    });
-
-    if (useSupabase) {
-      try {
-        const { supabase } = await import("../utils/supabase");
-        const { error } = await supabase.from("jobs").delete().eq("id", id);
-        if (error) throw new Error(error.message);
-      } catch (err) {
-        console.error("Failed to delete job from Supabase:", err);
-      }
+    try {
+      await jobsApi.delete(id);
+      setJobs((prev) => prev.filter((j) => j.id !== id));
+    } catch (err) {
+      console.error("Failed to delete job:", err);
+      toast.error("The job was not deleted.");
     }
-  };
-
-  const deleteLocalJob = (id: number) => {
-    const stored = JSON.parse(localStorage.getItem(LS_JOBS) || "[]");
-    const filtered = stored.filter((j: any) => j.id !== id);
-    localStorage.setItem(LS_JOBS, JSON.stringify(filtered));
   };
 
   return (
@@ -1219,120 +602,29 @@ export function SharedProvider({ children }: { children: ReactNode }) {
         employees,
         setEmployees,
         addEmployee: async (emp, rawPassword) => {
-          // Employee creation logic to be called by Admin
-          const newRole = emp.role === "Super Admin" ? "admin" : emp.role === "HR Manager" ? "hr" : emp.role === "Employee" ? "employee" : "employee";
-          if (useSupabase) {
-            const { supabase } = await import("../utils/supabase");
-            // 1) Create the employee LOGIN account on the FastAPI backend (users table)
-            //    → this is what lets the employee actually sign in to the app.
-            try {
-              await authApi.createEmployee({
-                email: emp.email,
-                password: rawPassword || 'password123',
-                full_name: emp.name,
-                job_title: emp.jobTitle,
-              });
-            } catch (err: unknown) {
-              throw new Error(
-                err instanceof Error ? err.message : 'Failed to create employee login account.'
-              );
-            }
-
-            // 2) Show the employee in the directory (profiles table).
-            //    If the insert is blocked (e.g. RLS), still show them locally.
-            let mapped: EmployeeData;
-            try {
-              const { data, error } = await supabase.from('profiles').insert([{
-                id: crypto.randomUUID(), // valid UUID (the old fake id was invalid)
-                name: emp.name,
-                email: emp.email,
-                role: newRole,
-                job_title: emp.jobTitle,
-                department: emp.department,
-                employment_status: emp.status,
-              }]).select();
-              if (error) console.warn("Login account created, but directory row failed:", error.message);
-              mapped = {
-                id: data?.[0]?.id || crypto.randomUUID(),
-                name: data?.[0]?.name || emp.name || "Unknown",
-                email: data?.[0]?.email || emp.email || "",
-                jobTitle: data?.[0]?.job_title || emp.jobTitle || "Staff",
-                role: newRole === "admin" ? "Super Admin" : newRole === "hr" ? "HR Manager" : "Employee",
-                status: data?.[0]?.employment_status || emp.status || "Permanent",
-                statusColor: "bg-green-100 text-green-700",
-                securityStatus: "Pending",
-                avatar: "",
-                department: data?.[0]?.department || emp.department || "",
-              };
-            } catch (err) {
-              console.error("Supabase create user error:", err);
-              mapped = {
-                id: crypto.randomUUID(),
-                name: emp.name || "Unknown",
-                email: emp.email || "",
-                jobTitle: emp.jobTitle || "Staff",
-                role: newRole === "admin" ? "Super Admin" : newRole === "hr" ? "HR Manager" : "Employee",
-                status: emp.status || "Permanent",
-                statusColor: "bg-green-100 text-green-700",
-                securityStatus: "Pending",
-                avatar: "",
-                department: emp.department || "",
-              };
-            }
-            setEmployees(prev => [...prev, mapped]);
-          } else {
-            // local storage approach
-            const accounts = JSON.parse(localStorage.getItem("fazemate_accounts") || "[]");
-            const newAccount = {
-              email: emp.email,
-              password: rawPassword || "password123",
-              name: emp.name,
-              id: Math.random().toString(36).substr(2, 9),
-              role: newRole,
-              job_title: emp.jobTitle,
-              department: emp.department,
-              employment_status: emp.status || "Active",
-            };
-            accounts.push(newAccount);
-            localStorage.setItem("fazemate_accounts", JSON.stringify(accounts));
-            
-            setEmployees(prev => [...prev, {
-              id: newAccount.id,
-              name: newAccount.name || "",
-              email: newAccount.email!,
-              jobTitle: newAccount.job_title!,
-              role: newAccount.role === "admin" ? "Super Admin" : newAccount.role === "hr" ? "HR Manager" : "Employee",
-              status: newAccount.employment_status,
-              statusColor: "bg-green-100 text-green-700",
-              securityStatus: "Pending",
-              avatar: "",
-              department: newAccount.department,
-            }]);
+          if (!rawPassword) throw new Error("A temporary password is required.");
+          let created = await authApi.createEmployee({
+            email: emp.email ?? "",
+            password: rawPassword,
+            full_name: emp.name,
+            job_title: emp.jobTitle,
+            department: emp.department,
+            employment_status: emp.status,
+          });
+          if (emp.role && emp.role !== "Employee") {
+            created = await authApi.changeRole(created.id, { role_name: toApiRole(emp.role) });
           }
+          setEmployees((prev) => [...prev, mapApiEmployee(created)]);
         },
         updateEmployeeRole: async (id, newRole) => {
-          const dbRole = newRole === "Super Admin" ? "admin" : newRole === "HR Manager" ? "hr" : newRole === "Employee" ? "employee" : "candidate";
-          
-          if (useSupabase) {
-            const { supabase } = await import("../utils/supabase");
-            await supabase.from("profiles").update({ role: dbRole }).eq("id", id);
-          } else {
-            const accounts = JSON.parse(localStorage.getItem("fazemate_accounts") || "[]");
-            const idx = accounts.findIndex((a: any) => a.id === id || a.email === id);
-            if (idx !== -1) {
-              accounts[idx].role = dbRole;
-              localStorage.setItem("fazemate_accounts", JSON.stringify(accounts));
-            }
-          }
-          setEmployees(prev => prev.map(e => e.id === id ? { ...e, role: newRole } : e));
+          await authApi.changeRole(String(id), { role_name: toApiRole(newRole) });
+          setEmployees((prev) => prev.map((e) => (e.id === id ? { ...e, role: newRole } : e)));
         },
         jobs,
         addJob,
         updateJob,
         deleteJob,
         tasks,
-        updateTaskStatus,
-        updateTaskProgress,
       }}
     >
       {children}

@@ -12,7 +12,6 @@ import {
   Send,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { projectApi } from "../../api/projects";
 import { taskApi } from "../../api/tasks";
 import { submissionApi } from "../../api/submissions";
 import type { TaskOut, TaskStatus } from "../../types/task";
@@ -129,22 +128,7 @@ export function MyTasks() {
 
       try {
         setLoading(true);
-        // 1. Fetch all projects
-        const projects = await projectApi.list();
-
-        // 2. Fetch tasks for each project
-        const taskLists = await Promise.all(
-          (projects || []).map((p) =>
-            taskApi.listByProject(p.project_id).catch(() => [])
-          )
-        );
-
-        // 3. Flatten and filter where task.assigned_to === user.id
-        const allTasks = taskLists.flat();
-        const userTasks = allTasks.filter(
-          (t) => t.assigned_to?.toLowerCase() === user.id?.toLowerCase()
-        );
-        setMyTasks(userTasks);
+        setMyTasks(await taskApi.mine());
       } catch (err: unknown) {
         console.error("Failed to load employee tasks:", err);
         toast.error("Failed to load your tasks from server.");

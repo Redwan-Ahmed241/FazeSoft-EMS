@@ -6,5 +6,6 @@ export const notificationApi = {
   list: () => apiClient.get<NotificationOut[]>("/notifications"),
   markAsRead: (id: number, payload: NotificationUpdate) =>
     apiClient.patch<NotificationOut>(`/notifications/${id}/read`, payload),
+  markAllAsRead: () => apiClient.post<void>("/notifications/read-all"),
   create: (data: NotificationCreate) => apiClient.post<NotificationOut>("/notifications", data),
 };
