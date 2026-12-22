@@ -35,6 +35,8 @@ interface PortalContextType {
   jobs: PortalJob[];
   applications: PortalApplication[];
   isLoading: boolean;
+  /** True when the last attempt to load jobs failed. */
+  jobsError: boolean;
   applyToJob: (candidateId: string, jobId: number, resumeName: string) => Promise<void>;
   updateApplicationStatus: (applicationId: number, newStatus: string) => Promise<void>;
   refreshApplications: () => Promise<void>;
@@ -77,6 +79,7 @@ export const PortalProvider: React.FC<{ children: ReactNode; staff?: boolean }> 
   const [jobs, setJobs] = useState<PortalJob[]>([]);
   const [applications, setApplications] = useState<PortalApplication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [jobsError, setJobsError] = useState(false);
 
   const sessionToken = () => (staff ? getToken() : portalToken.get());
 
@@ -84,8 +87,10 @@ export const PortalProvider: React.FC<{ children: ReactNode; staff?: boolean }> 
     try {
       const rows = await portalRequest<any[]>('GET', '/jobs/public', undefined, null);
       setJobs(rows.map(toJob));
+      setJobsError(false);
     } catch (err) {
       console.error('Error loading jobs:', err);
+      setJobsError(true);
     }
   };
 
@@ -133,6 +138,7 @@ export const PortalProvider: React.FC<{ children: ReactNode; staff?: boolean }> 
       jobs,
       applications,
       isLoading,
+      jobsError,
       applyToJob,
       updateApplicationStatus,
       refreshApplications: fetchApplications,

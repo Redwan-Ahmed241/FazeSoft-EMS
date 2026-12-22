@@ -232,6 +232,9 @@ interface SharedContextType {
   removeInterview: (id: number) => Promise<void>;
   candidatesLoading: boolean;
   candidatesError: string | null;
+  /** State of the employee list load, so screens can show loading, empty and error apart. */
+  employeesStatus: "loading" | "ready" | "error";
+  reloadEmployees: () => void;
   notifications: NotificationData[];
   unreadCount: number;
   markAsRead: (id: number) => Promise<void>;
@@ -288,6 +291,8 @@ export function SharedProvider({ children }: { children: ReactNode }) {
   const [serverTasks, setServerTasks] = useState<TaskOut[]>([]);
   const [candidatesLoading, setCandidatesLoading] = useState(true);
   const [candidatesError, setCandidatesError] = useState<string | null>(null);
+  const [employeesStatus, setEmployeesStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [employeesNonce, setEmployeesNonce] = useState(0);
 
   // Matches the server's rules; the server is what actually enforces them.
   const isStaff = user?.role === "hr" || user?.role === "admin";
@@ -326,12 +331,17 @@ export function SharedProvider({ children }: { children: ReactNode }) {
   // ── 3.5 Fetch employees ──
   useEffect(() => {
     if (!isInternal) return;
+    setEmployeesStatus("loading");
     authApi.listUsers()
-      .then((rows) =>
-        setEmployees(rows.map(mapApiEmployee).filter((e) => e.role !== "Viewer"))
-      )
-      .catch((err) => console.error("Failed to load employees:", err));
-  }, [user]);
+      .then((rows) => {
+        setEmployees(rows.map(mapApiEmployee).filter((e) => e.role !== "Viewer"));
+        setEmployeesStatus("ready");
+      })
+      .catch((err) => {
+        console.error("Failed to load employees:", err);
+        setEmployeesStatus("error");
+      });
+  }, [user, employeesNonce]);
 
   // ── 3.5b Employee portal: tasks ──
   useEffect(() => {
@@ -594,6 +604,8 @@ export function SharedProvider({ children }: { children: ReactNode }) {
         removeInterview,
         candidatesLoading,
         candidatesError,
+        employeesStatus,
+        reloadEmployees: () => setEmployeesNonce((n) => n + 1),
         notifications,
         unreadCount,
         markAsRead,

@@ -54,7 +54,7 @@ class ApiClient {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       localStorage.removeItem('fazemate_user');
-      const base = window.location.pathname.startsWith('/ems') ? '/ems/' : '/';
+      const base = window.location.pathname.startsWith('/ems') ? '/ems/login' : '/login';
       window.location.href = base;
       throw new Error('Session expired. Please login again.');
     }

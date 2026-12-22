@@ -2825,6 +2825,8 @@
   --destructive-foreground: #f1f5f9;
   --border: #334155;
   --input: #334155;
+  --input-background: #0f172a;
+  --switch-background: #475569;
   --ring: #5932ea;
   --chart-1: #5932ea;
   --chart-2: #7b5fed;
@@ -3277,9 +3279,9 @@ input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus,
 input:-webkit-autofill:active {
-  -webkit-box-shadow: 0 0 0 40px #1A1A1A inset !important;
-  -webkit-text-fill-color: #ffffff !important;
-  caret-color: #ffffff;
+  -webkit-box-shadow: 0 0 0 40px var(--input-background) inset !important;
+  -webkit-text-fill-color: var(--foreground) !important;
+  caret-color: var(--foreground);
 }
 
 /* ── Auth Pages Responsive Layout ────────────────────────────── */
@@ -3288,7 +3290,7 @@ input:-webkit-autofill:active {
   display: flex;
   min-height: 100vh;
   width: 100%;
-  background: #000;
+  background: var(--background);
   font-family: 'Inter', 'Segoe UI', sans-serif;
 }
 
@@ -3304,6 +3306,10 @@ input:-webkit-autofill:active {
   flex-direction: column;
   justify-content: space-between;
   padding: 48px;
+  color: #fff;
+  background:
+    radial-gradient(120% 90% at 20% 0%, color-mix(in srgb, var(--primary) 85%, white) 0%, transparent 60%),
+    linear-gradient(160deg, var(--primary), color-mix(in srgb, var(--primary) 35%, black));
 }
 
 .auth-form-panel {
@@ -3314,8 +3320,8 @@ input:-webkit-autofill:active {
   justify-content: center;
   padding: 48px 64px;
   overflow-y: auto;
-  background: #000;
-  color: #fff;
+  background: var(--background);
+  color: var(--foreground);
 }
 
 .auth-form-inner {

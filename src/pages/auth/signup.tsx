@@ -1,36 +1,10 @@
 import { usePageTitle } from '../../utils/usePageTitle';
 import { useState, FormEvent, ChangeEvent } from 'react';
+import { BrandMark } from '../../components/common/BrandMark';
 import { Link, useNavigate } from 'react-router';
 import { motion } from 'motion/react';
-import { Circle, Eye, EyeOff, Shield, ClipboardList, Mail, ArrowLeft } from 'lucide-react';
+import { Eye, EyeOff, Shield, ClipboardList, Mail, ArrowLeft } from 'lucide-react';
 import { useAuth, type UserRole } from '../../context/AuthContext';
-
-// ── Reusable Components ───────────────────────────────────────
-
-function StepItem({ number, text, active = false }: { number: number; text: string; active?: boolean }) {
-  return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: '12px',
-      borderRadius: '16px', padding: '12px 16px',
-      background: active ? '#fff' : '#1A1A1A',
-      border: active ? '1px solid #fff' : '1px solid transparent',
-      color: active ? '#000' : '#fff',
-    }}>
-      <span style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        width: '28px', height: '28px', borderRadius: '50%', flexShrink: 0,
-        fontSize: '12px', fontWeight: 600,
-        background: active ? '#000' : 'rgba(255,255,255,0.10)',
-        color: active ? '#fff' : 'rgba(255,255,255,0.65)',
-      }}>
-        {number}
-      </span>
-      <span style={{ fontSize: '14px', fontWeight: 500 }}>{text}</span>
-    </div>
-  );
-}
-
-
 
 // ── Animation variants ────────────────────────────────────────
 
@@ -80,7 +54,7 @@ export default function Signup() {
       if (res && res.needsVerification) {
         // UI will switch via context state
       } else {
-        navigate('/dashboard');
+        navigate('/dashboard', { replace: true });
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Signup failed');
@@ -94,18 +68,9 @@ export default function Signup() {
       <main className="auth-page">
         {/* Left: Hero + Video */}
         <div className="auth-hero">
-          <video autoPlay muted loop playsInline style={{
-            position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover',
-          }}>
-            <source
-              src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260506_081238_406ed0e3-5d83-436e-a512-0bbff7ec5b95.mp4"
-              type="video/mp4"
-            />
-          </video>
           {/* Brand logo at the top */}
           <div style={{ position: 'relative', zIndex: 10, display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Circle size={20} fill="white" color="white" />
-            <span style={{ color: '#fff', fontSize: '18px', fontWeight: 600, letterSpacing: '-0.01em' }}>FazeMate</span>
+            <BrandMark onHero />
           </div>
 
           <div style={{ position: 'relative', zIndex: 10, display: 'flex', flexDirection: 'column', gap: '28px', margin: 'auto 0' }}>
@@ -130,37 +95,36 @@ export default function Signup() {
           >
             {/* Mobile brand (visible only on small screens) */}
             <div className="auth-mobile-brand">
-              <Circle size={20} fill="white" color="white" />
-              <span style={{ color: '#fff', fontSize: '18px', fontWeight: 600, letterSpacing: '-0.01em' }}>FazeMate</span>
+              <BrandMark />
             </div>
 
             <div style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               width: '80px', height: '80px', borderRadius: '24px',
-              background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-              marginBottom: '8px', color: '#fff'
+              background: 'var(--muted)', border: '1px solid var(--border)',
+              marginBottom: '8px', color: 'var(--foreground)'
             }}>
               <Mail size={36} strokeWidth={1.5} />
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <h2 style={{ fontSize: '28px', fontWeight: 500, letterSpacing: '-0.03em', margin: 0, color: '#fff' }}>
+              <h2 style={{ fontSize: '28px', fontWeight: 500, letterSpacing: '-0.03em', margin: 0, color: 'var(--foreground)' }}>
                 Check your email
               </h2>
-              <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.6)', margin: 0, lineHeight: 1.6 }}>
-                We've sent a temporary verification link to <strong style={{ color: '#fff' }}>{pendingEmail}</strong>.
+              <p style={{ fontSize: '14px', color: 'var(--muted-foreground)', margin: 0, lineHeight: 1.6 }}>
+                We've sent a temporary verification link to <strong style={{ color: 'var(--foreground)' }}>{pendingEmail}</strong>.
               </p>
-              <p style={{ fontSize: '13px', color: 'rgba(255,255,255,0.65)', margin: 0, lineHeight: 1.6 }}>
+              <p style={{ fontSize: '13px', color: 'var(--muted-foreground)', margin: 0, lineHeight: 1.6 }}>
                 Click the link in the email to confirm your account, then you will be able to log in.
               </p>
             </div>
 
             <div style={{
               width: '100%', padding: '16px', borderRadius: '12px',
-              background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)',
-              fontSize: '12px', color: 'rgba(255,255,255,0.65)', textAlign: 'left', lineHeight: 1.6
+              background: 'var(--muted)', border: '1px solid var(--muted)',
+              fontSize: '12px', color: 'var(--muted-foreground)', textAlign: 'left', lineHeight: 1.6
             }}>
-              <strong style={{ color: 'rgba(255,255,255,0.7)', display: 'block', marginBottom: '4px' }}>Didn't receive the email?</strong>
+              <strong style={{ color: 'var(--muted-foreground)', display: 'block', marginBottom: '4px' }}>Didn't receive the email?</strong>
               Check your spam folder or wait a couple of minutes.
             </div>
 
@@ -168,7 +132,7 @@ export default function Signup() {
               onClick={() => setPendingVerification(false)}
               style={{
                 display: 'flex', alignItems: 'center', gap: '8px',
-                background: 'none', border: 'none', color: '#fff', fontSize: '14px', fontWeight: 500,
+                background: 'none', border: 'none', color: 'var(--foreground)', fontSize: '14px', fontWeight: 500,
                 cursor: 'pointer', opacity: 0.8, transition: 'opacity 0.2s'
               }}
               onMouseEnter={e => e.currentTarget.style.opacity = '1'}
@@ -185,8 +149,8 @@ export default function Signup() {
   const inputStyle: React.CSSProperties = {
     width: '100%', boxSizing: 'border-box',
     padding: '0 16px', height: '44px',
-    background: '#1A1A1A', border: 'none', borderRadius: '12px',
-    color: '#fff', fontSize: '14px', outline: 'none',
+    background: 'var(--input-background)', border: '1px solid var(--border)', borderRadius: '12px',
+    color: 'var(--foreground)', fontSize: '14px', outline: 'none',
   };
 
   return (
@@ -194,20 +158,10 @@ export default function Signup() {
 
       {/* ── Left: Hero + Video ── */}
       <div className="auth-hero">
-        {/* Video — no overlay */}
-        <video autoPlay muted loop playsInline style={{
-          position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover',
-        }}>
-          <source
-            src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260506_081238_406ed0e3-5d83-436e-a512-0bbff7ec5b95.mp4"
-            type="video/mp4"
-          />
-        </video>
 
         {/* Brand logo at the top */}
         <div style={{ position: 'relative', zIndex: 10, display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <Circle size={20} fill="white" color="white" />
-          <span style={{ color: '#fff', fontSize: '18px', fontWeight: 600, letterSpacing: '-0.01em' }}>FazeMate</span>
+          <BrandMark onHero />
         </div>
 
         {/* Hero content — staggered motion */}
@@ -219,10 +173,10 @@ export default function Signup() {
           {/* Heading + subtitle */}
           <motion.div variants={heroItem}>
             <h1 style={{ color: '#fff', fontSize: '36px', fontWeight: 500, letterSpacing: '-0.03em', margin: '0 0 12px', lineHeight: 1.1 }}>
-              Join FazeMate
+              Create your workspace account
             </h1>
             <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '14px', lineHeight: 1.6, margin: 0 }}>
-              Create your account to get started with your workspace.
+              Takes a minute. You can invite your team after you sign in.
             </p>
           </motion.div>
         </motion.div>
@@ -237,23 +191,22 @@ export default function Signup() {
         >
           {/* Mobile brand (visible only on small screens) */}
           <div className="auth-mobile-brand">
-            <Circle size={20} fill="white" color="white" />
-            <span style={{ color: '#fff', fontSize: '18px', fontWeight: 600, letterSpacing: '-0.01em' }}>FazeMate</span>
+            <BrandMark />
           </div>
 
           {/* Header */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <h2 style={{ fontSize: '28px', fontWeight: 500, letterSpacing: '-0.03em', margin: 0, color: '#fff' }}>
+            <h2 style={{ fontSize: '28px', fontWeight: 500, letterSpacing: '-0.03em', margin: 0, color: 'var(--foreground)' }}>
               Create your account
             </h2>
-            <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.65)', margin: 0 }}>
+            <p style={{ fontSize: '14px', color: 'var(--muted-foreground)', margin: 0 }}>
               Enter your details to get started.
             </p>
           </div>
 
           {/* Error */}
           {error && (
-            <div role="alert" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '12px', padding: '12px 16px', fontSize: '14px', color: '#f87171' }}>
+            <div role="alert" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '12px', padding: '12px 16px', fontSize: '14px', color: 'var(--destructive)' }}>
               {error}
             </div>
           )}
@@ -266,16 +219,16 @@ export default function Signup() {
             {/* Name row */}
             <div className="auth-name-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label htmlFor="firstName" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>First Name</label>
+                <label htmlFor="firstName" style={{ fontSize: '13px', fontWeight: 500, color: 'var(--foreground)' }}>First Name</label>
                 <input id="firstName" name="firstName" autoComplete="given-name" type="text" placeholder="First name" value={form.firstName} onChange={handleChange} required style={inputStyle}
-                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
+                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px var(--background), 0 0 0 4px var(--foreground)')}
                   onBlur={e => (e.target.style.boxShadow = 'none')}
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label htmlFor="lastName" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Last Name</label>
+                <label htmlFor="lastName" style={{ fontSize: '13px', fontWeight: 500, color: 'var(--foreground)' }}>Last Name</label>
                 <input id="lastName" name="lastName" autoComplete="family-name" type="text" placeholder="Last name" value={form.lastName} onChange={handleChange} style={inputStyle}
-                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
+                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px var(--background), 0 0 0 4px var(--foreground)')}
                   onBlur={e => (e.target.style.boxShadow = 'none')}
                 />
               </div>
@@ -283,41 +236,41 @@ export default function Signup() {
 
             {/* Email */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <label htmlFor="email" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Email</label>
+              <label htmlFor="email" style={{ fontSize: '13px', fontWeight: 500, color: 'var(--foreground)' }}>Email</label>
               <input id="email" name="email" autoComplete="email" type="email" placeholder="you@company.com" value={form.email} onChange={handleChange} required style={inputStyle}
-                onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
+                onFocus={e => (e.target.style.boxShadow = '0 0 0 2px var(--background), 0 0 0 4px var(--foreground)')}
                 onBlur={e => (e.target.style.boxShadow = 'none')}
               />
             </div>
 
             {/* Password */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <label htmlFor="password" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Password</label>
+              <label htmlFor="password" style={{ fontSize: '13px', fontWeight: 500, color: 'var(--foreground)' }}>Password</label>
               <div style={{ position: 'relative' }}>
                 <input id="password" name="password" autoComplete="new-password" aria-describedby="pwd-hint" type={showPwd ? 'text' : 'password'} placeholder="At least 8 characters" value={form.password} onChange={handleChange} required
                   style={{ ...inputStyle, paddingRight: '44px' }}
-                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
+                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px var(--background), 0 0 0 4px var(--foreground)')}
                   onBlur={e => (e.target.style.boxShadow = 'none')}
                 />
                 <button type="button" onClick={() => setShowPwd(p => !p)} style={{
                   position: 'absolute', right: 0, top: 0, width: '44px', height: '44px',
-                  background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(255,255,255,0.65)', padding: 0,
+                  background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)', padding: 0,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}
                   aria-label={showPwd ? 'Hide password' : 'Show password'} aria-pressed={showPwd}>
                   {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
-              <p id="pwd-hint" style={{ fontSize: '12px', color: 'rgba(255,255,255,0.65)', margin: 0 }}>
+              <p id="pwd-hint" style={{ fontSize: '12px', color: 'var(--muted-foreground)', margin: 0 }}>
                 Use at least 8 characters.
               </p>
             </div>
 
             {/* Confirm password */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <label htmlFor="confirmPassword" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Confirm Password</label>
+              <label htmlFor="confirmPassword" style={{ fontSize: '13px', fontWeight: 500, color: 'var(--foreground)' }}>Confirm Password</label>
               <input id="confirmPassword" name="confirmPassword" autoComplete="new-password" type="password" placeholder="Repeat your password" value={form.confirmPassword} onChange={handleChange} required style={inputStyle}
-                onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
+                onFocus={e => (e.target.style.boxShadow = '0 0 0 2px var(--background), 0 0 0 4px var(--foreground)')}
                 onBlur={e => (e.target.style.boxShadow = 'none')}
               />
             </div>
@@ -328,8 +281,8 @@ export default function Signup() {
               disabled={loading}
               style={{
                 width: '100%', height: '52px', marginTop: '8px',
-                background: loading ? 'rgba(255,255,255,0.7)' : '#fff',
-                color: '#000',
+                background: 'var(--primary)',
+                color: 'var(--primary-foreground)', opacity: loading ? 0.7 : 1,
                 border: 'none', borderRadius: '12px',
                 fontSize: '15px', fontWeight: 600,
                 cursor: loading ? 'not-allowed' : 'pointer',
@@ -345,9 +298,9 @@ export default function Signup() {
           </form>
 
           {/* Footer */}
-          <p style={{ textAlign: 'center', fontSize: '14px', color: 'rgba(255,255,255,0.65)', margin: 0 }}>
+          <p style={{ textAlign: 'center', fontSize: '14px', color: 'var(--muted-foreground)', margin: 0 }}>
             Member of the team?{' '}
-            <Link to="/" style={{ color: '#fff', fontWeight: 600, textDecoration: 'none' }}>Log in</Link>
+            <Link to="/" style={{ color: 'var(--foreground)', fontWeight: 600, textDecoration: 'none' }}>Log in</Link>
           </p>
         </motion.div>
       </div>

@@ -1,4 +1,5 @@
-import { createBrowserRouter, Navigate } from "react-router";
+import { createBrowserRouter, Navigate, type RouteObject } from "react-router";
+import { NotFound } from "./pages/NotFound";
 import { Layout } from "./components/layout/Layout";
 import { Dashboard } from "./pages/dashboard/Dashboard";
 import { Report } from "./pages/dashboard/Report";
@@ -49,10 +50,10 @@ const getBasename = (): string => {
   return "/ems";
 };
 
-export const router = createBrowserRouter([
+const appRoutes: RouteObject[] = [
   {
     path: "/",
-    Component: Login,
+    Component: () => <Navigate to="/login" replace />,
   },
   {
     path: "/login",
@@ -121,6 +122,13 @@ export const router = createBrowserRouter([
       { path: "settings", Component: Settings },
     ],
   },
-], {
-  basename: getBasename(),
-});
+];
+
+// Every route gets the themed error screen, and unknown URLs get a 404 page.
+export const router = createBrowserRouter(
+  [
+    ...appRoutes.map((route) => ({ errorElement: <NotFound />, ...route })),
+    { path: "*", Component: NotFound },
+  ],
+  { basename: getBasename() }
+);

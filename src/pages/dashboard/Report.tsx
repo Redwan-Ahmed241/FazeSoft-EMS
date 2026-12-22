@@ -16,34 +16,26 @@ export function Report() {
 
   const metricsData = [
     {
-      title: "Average Time-to-Hire",
-      value: "28 Days",
-      change: -12,
-      trend: "down",
+      title: "Still in the pipeline",
+      value: candidates.filter(c => !["Hired", "Rejected"].includes(c.status)).length.toString(),
       icon: Clock,
       color: "bg-blue-500",
     },
     {
       title: "Total Applications",
       value: totalApps.toString(),
-      change: totalApps > 0 ? 34 : 0,
-      trend: "up",
       icon: Users,
       color: "bg-green-500",
     },
     {
       title: "Conversion Rate",
       value: `${conversionRate}%`,
-      change: hiredCount > 0 ? 8 : 0,
-      trend: "up",
       icon: Target,
       color: "bg-purple-500",
     },
     {
       title: "Positions Filled",
       value: hiredCount.toString(),
-      change: hiredCount > 0 ? 22 : 0,
-      trend: "up",
       icon: TrendingUp,
       color: "bg-orange-500",
     },
@@ -154,16 +146,6 @@ export function Report() {
               <div className="flex items-start justify-between mb-4">
                 <div className={`rounded-xl ${metric.color} p-3`}>
                   <Icon className="h-6 w-6 text-white" />
-                </div>
-                <div
-                  className={`flex items-center gap-1 text-sm font-semibold ${
-                    metric.trend === "up" ? "text-green-500" : "text-blue-500"
-                  }`}
-                >
-                  <TrendingUp
-                    className={`h-4 w-4 ${metric.trend === "down" ? "rotate-180" : ""}`}
-                  />
-                  {Math.abs(metric.change)}%
                 </div>
               </div>
               <div>

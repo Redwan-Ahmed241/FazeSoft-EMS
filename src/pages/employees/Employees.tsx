@@ -1,3 +1,4 @@
+import { StatePanel } from "../../components/common/StatePanel";
 import { useState, useEffect } from "react";
 import { Search, UserPlus, Shield, ShieldCheck, Edit, Trash2, X, Check, Users, ChevronRight, UserMinus, UserRoundPlus, AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner@2.0.3";
@@ -32,7 +33,7 @@ const rolesData = [
 export function Employees() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
-  const { employees, addEmployee, updateEmployeeRole } = useSharedContext();
+  const { employees, addEmployee, updateEmployeeRole, employeesStatus, reloadEmployees } = useSharedContext();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedRole, setSelectedRole] = useState("All");
   const [showRoleModal, setShowRoleModal] = useState(false);
@@ -232,9 +233,12 @@ export function Employees() {
             <tbody>
               {employees.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center">
-                    <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto mb-4" />
-                    <p className="text-muted-foreground font-medium">Loading employees...</p>
+                  <td colSpan={7}>
+                    {employeesStatus === "loading" && <StatePanel kind="loading" title="Loading employees" />}
+                    {employeesStatus === "error" && (
+                      <StatePanel kind="error" title="Employees did not load" hint="The server did not answer. Nothing was lost." action={{ label: "Try again", onClick: reloadEmployees }} />
+                    )}
+                    {employeesStatus === "ready" && <StatePanel kind="empty" title="No employees yet" hint="Use Add User to invite the first person." />}
                   </td>
                 </tr>
               ) : (

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Navigate } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
+import { AppLoading } from './AppLoading';
 import { useAuth, UserRole } from '../../context/AuthContext';
 
 interface ProtectedRouteProps {
@@ -9,20 +10,15 @@ interface ProtectedRouteProps {
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles }) => {
   const { isAuthenticated, isLoading, user } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-900 via-purple-800 to-indigo-900">
-        <div className="text-center">
-          <div className="w-12 h-12 rounded-full border-4 border-purple-300 border-t-purple-600 animate-spin mx-auto mb-4"></div>
-          <p className="text-white">Loading...</p>
-        </div>
-      </div>
-    );
+    return <AppLoading />;
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/" replace />;
+    // Remember where the person was going so login can send them back there.
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
   }
 
   if (allowedRoles && user && !allowedRoles.includes(user.role)) {
