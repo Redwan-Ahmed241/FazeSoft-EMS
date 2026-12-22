@@ -228,22 +228,22 @@ export function Layout() {
             {user?.role === "admin" ? (
               <>
                 <Shield className="h-3 w-3" />
-                Admin Portal
+                Admin
               </>
             ) : isHR ? (
               <>
                 <Shield className="h-3 w-3" />
-                HR Portal
+                HR
               </>
             ) : user?.role === "employee" ? (
               <>
                 <Users className="h-3 w-3" />
-                Employee Portal
+                Employee
               </>
             ) : (
               <>
                 <ClipboardList className="h-3 w-3" />
-                Candidate Portal
+                Candidate
               </>
             )}
           </span>

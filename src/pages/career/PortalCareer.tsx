@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useBrand } from '../../context/BrandContext';
+import { StatePanel } from '../../components/common/StatePanel';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Search, Briefcase, MapPin, DollarSign, Clock, User, Lock, Mail, 
@@ -13,8 +15,7 @@ import './PortalCareer.css';
 
 // Every opening is a FazeMate role, so the avatar is the company mark
 // (the department is already shown beside it).
-const COMPANY_COLOR = '#4A7BF7';
-const COMPANY_INITIALS = 'FM';
+const COMPANY_COLOR = 'var(--primary)';
 
 function InitialsCircle({ name, size = 32 }: { name: string; size?: number }) {
   const words = name.trim().split(/\s+/);
@@ -33,7 +34,11 @@ export function PortalCareer() {
   usePageTitle('Careers');
   const navigate = useNavigate();
   const { candidate, isAuthenticated, login, signup, logout, updateProfile } = usePortalAuth();
-  const { jobs, applications, isLoading, applyToJob } = usePortal();
+  const { jobs, applications, isLoading, jobsError, refreshJobs, applyToJob } = usePortal();
+  const brand = useBrand();
+  const initials = brand.name.slice(0, 2).toUpperCase();
+  const routeLocation = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Search & Filter State
   const [whatQuery, setWhatQuery] = useState('');
@@ -41,7 +46,14 @@ export function PortalCareer() {
   const [activeDeptFilter, setActiveDeptFilter] = useState('All');
 
   // UI state
-  const [selectedJob, setSelectedJob] = useState<any | null>(null);
+  // The open job lives in the URL (?job=ID), so Back closes it and the link can be shared.
+  const jobParam = searchParams.get('job');
+  const selectedJob = useMemo(() => jobs.find(j => String(j.id) === jobParam) ?? null, [jobs, jobParam]);
+  const openJob = (job: { id: number | string }) => setSearchParams({ job: String(job.id) }, { state: { modal: true } });
+  const closeJob = () => {
+    if ((routeLocation.state as { modal?: boolean } | null)?.modal) navigate(-1);
+    else setSearchParams({}, { replace: true });
+  };
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [showApplyModal, setShowApplyModal] = useState<any | null>(null);
@@ -201,9 +213,11 @@ export function PortalCareer() {
 
           <div className="portal-logo-group">
             <div className="portal-logo-icon">
-              <Briefcase style={{ width: 18, height: 18, color: '#fff' }} />
+              {brand.logo
+                ? <img src={brand.logo} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 10 }} />
+                : <Briefcase style={{ width: 18, height: 18, color: 'var(--primary-foreground)' }} />}
             </div>
-            <span className="portal-logo-text">FazeMate</span>
+            <span className="portal-logo-text">{brand.name}</span>
           </div>
 
           <div className="portal-nav-links">
@@ -286,7 +300,7 @@ export function PortalCareer() {
           </div>
 
           <div className="portal-job-count">
-            {isLoading ? 'Loading jobs…' : (
+            {isLoading ? 'Loading jobs…' : jobsError && jobs.length === 0 ? 'Jobs unavailable' : (
               <>
                 <strong>{filteredJobs.length}</strong> {filteredJobs.length === 1 ? 'job' : 'jobs'} published
                 {(whatQuery || whereQuery) && ' matching your search'}
@@ -311,7 +325,7 @@ export function PortalCareer() {
         >
           <div className="portal-action-card-content">
             <h3>{isAuthenticated ? 'My Profile' : 'Upload your CV'}</h3>
-            <p>{isAuthenticated ? 'View and edit your profile details' : 'Find your dream job with FazeMate'}</p>
+            <p>{isAuthenticated ? 'View and edit your profile details' : `Open roles at ${brand.name}`}</p>
           </div>
           <div className="portal-action-card-icon">
             <Upload style={{ width: 24, height: 24 }} />
@@ -361,10 +375,17 @@ export function PortalCareer() {
             </div>
             <p>Loading opportunities...</p>
           </div>
+        ) : jobsError && jobs.length === 0 ? (
+          <StatePanel
+            kind="error"
+            title="Jobs did not load"
+            hint="The server did not answer. Check your connection and try again."
+            action={{ label: 'Try again', onClick: () => { refreshJobs(); } }}
+          />
         ) : filteredJobs.length === 0 ? (
           <div className="portal-empty-state">
             <div className="portal-empty-icon">
-              <Building2 style={{ width: 28, height: 28, color: '#4A7BF7' }} />
+              <Building2 style={{ width: 28, height: 28, color: 'var(--primary)' }} />
             </div>
             <h3>No jobs found</h3>
             <p>Try broadening your search criteria or check back later for new listings.</p>
@@ -375,13 +396,13 @@ export function PortalCareer() {
               <div 
                 key={job.id}
                 className="portal-job-row"
-                onClick={() => setSelectedJob(job)}
+                onClick={() => openJob(job)}
               >
                 <div 
                   className="portal-job-row-icon"
                   style={{ backgroundColor: COMPANY_COLOR }}
                 >
-                  {COMPANY_INITIALS}
+                  {initials}
                 </div>
                 <div className="portal-job-row-body">
                   <h3 className="portal-job-row-title">{job.title}</h3>
@@ -417,10 +438,9 @@ export function PortalCareer() {
       <footer className="portal-footer">
         <div className="portal-footer-inner">
           <div className="portal-footer-brand">
-            <span className="portal-footer-brand-name">FazeMate</span>
+            <span className="portal-footer-brand-name">{brand.name}</span>
             <span className="portal-footer-brand-tagline">
-              FazeMate — Connecting Talent with Opportunity.<br/>
-              Streamlining talent acquisition.
+              {brand.businessType ? `${brand.businessType}. ` : ''}Apply online and track your applications here.
             </span>
           </div>
           <div className="portal-footer-column">
@@ -445,7 +465,7 @@ export function PortalCareer() {
       {/* 1. Job Details Modal */}
       <AnimatePresence>
         {selectedJob && (
-          <div className="portal-modal-overlay" onClick={() => setSelectedJob(null)}>
+          <div className="portal-modal-overlay" onClick={() => closeJob()}>
             <motion.div 
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -454,7 +474,7 @@ export function PortalCareer() {
               className="portal-modal-box portal-modal-box-lg"
               onClick={e => e.stopPropagation()}
             >
-              <button className="portal-modal-close" onClick={() => setSelectedJob(null)}>
+              <button className="portal-modal-close" onClick={() => closeJob()}>
                 <X style={{ width: 18, height: 18 }} />
               </button>
 
@@ -463,7 +483,7 @@ export function PortalCareer() {
                   className="portal-job-row-icon"
                   style={{ backgroundColor: COMPANY_COLOR, width: 52, height: 52, fontSize: '1.1rem' }}
                 >
-                  {COMPANY_INITIALS}
+                  {initials}
                 </div>
                 <div>
                   <h2 className="portal-modal-title">{selectedJob.title}</h2>
@@ -505,14 +525,14 @@ export function PortalCareer() {
               )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 24, paddingTop: 16, borderTop: '1px solid #e8eaed' }}>
-                <button className="portal-btn-outline" onClick={() => setSelectedJob(null)}>
+                <button className="portal-btn-outline" onClick={() => closeJob()}>
                   Close
                 </button>
                 <button 
                   className="portal-btn-primary"
                   style={{ width: 'auto' }}
                   onClick={() => {
-                    setSelectedJob(null);
+                    closeJob();
                     handleApplyClick(selectedJob);
                   }}
                 >
@@ -543,9 +563,9 @@ export function PortalCareer() {
               <div style={{ textAlign: 'center', marginBottom: 24 }}>
                 <div style={{
                   width: 48, height: 48, borderRadius: 12,
-                  background: 'linear-gradient(135deg, #4A7BF7, #3B6CE7)',
+                  background: 'var(--primary)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  margin: '0 auto 16px', boxShadow: '0 4px 12px rgba(74, 123, 247, 0.25)'
+                  margin: '0 auto 16px', boxShadow: '0 4px 12px color-mix(in srgb, var(--primary) 25%, transparent)'
                 }}>
                   {authMode === 'login' ? <Lock style={{ width: 20, height: 20, color: '#fff' }} /> : <User style={{ width: 20, height: 20, color: '#fff' }} />}
                 </div>
@@ -689,7 +709,7 @@ export function PortalCareer() {
 
                   <div className="portal-upload-zone">
                     <input type="file" accept=".pdf,.doc,.docx,.txt" onChange={handleFileChange} />
-                    <Upload style={{ width: 32, height: 32, color: '#4A7BF7' }} />
+                    <Upload style={{ width: 32, height: 32, color: 'var(--primary)' }} />
                     <h4>{selectedFile ? selectedFile.name : 'Upload your Resume'}</h4>
                     <p>{selectedFile ? `${(selectedFile.size / 1024 / 1024).toFixed(2)} MB` : 'PDF, Word, or TXT formats (Max 5MB)'}</p>
                   </div>

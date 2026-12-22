@@ -20,6 +20,7 @@ function getSystemPreference(): "light" | "dark" {
 
 function applyTheme(resolved: "light" | "dark") {
   const root = document.documentElement;
+  root.style.colorScheme = resolved;
   if (resolved === "dark") {
     root.classList.add("dark");
   } else {
@@ -31,14 +32,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     const stored = localStorage.getItem(LS_KEY);
     if (stored === "dark" || stored === "light" || stored === "system") return stored;
-    return "light";
+    return "system";
   });
 
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() => {
     const stored = localStorage.getItem(LS_KEY);
     if (stored === "dark") return "dark";
-    if (stored === "system") return getSystemPreference();
-    return "light";
+    if (stored === "light") return "light";
+    return getSystemPreference();
   });
 
   const setTheme = (mode: ThemeMode) => {

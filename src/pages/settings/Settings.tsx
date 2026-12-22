@@ -20,10 +20,13 @@ import {
 } from "lucide-react";
 import { toast } from "sonner@2.0.3";
 import { useTheme } from "../../context/ThemeContext";
+import { BRAND_EVENT } from "../../utils/brand";
 import { useEffect } from "react";
 
 interface SettingsState {
   theme: "light" | "dark" | "system";
+  companyName: string;
+  businessType: string;
   brandColor: string;
   logoPreview: string | null;
   language: string;
@@ -47,7 +50,9 @@ interface SettingsState {
 }
 
 const defaultSettings: SettingsState = {
-  theme: "light",
+  theme: "system",
+  companyName: "FazeMate",
+  businessType: "Technology",
   brandColor: "#5932EA",
   logoPreview: null,
   language: "English (US)",
@@ -186,11 +191,15 @@ export function Settings() {
 
   const handleSave = async () => {
     setIsSaving(true);
-    // Simulate API call
-    await new Promise((r) => setTimeout(r, 800));
-    
     // Save to localStorage
-    localStorage.setItem("fazemate_settings", JSON.stringify(settings));
+    try {
+      localStorage.setItem("fazemate_settings", JSON.stringify(settings));
+    } catch {
+      setIsSaving(false);
+      toast.error("Settings were not saved", { description: "Browser storage is full. Try a smaller logo." });
+      return;
+    }
+    window.dispatchEvent(new Event(BRAND_EVENT));
     
     setSavedSettings({ ...settings });
     setIsSaving(false);
@@ -351,6 +360,35 @@ export function Settings() {
                   )}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* Company */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="company-name" className="text-sm font-medium text-foreground mb-2 block">Company name</label>
+              <input
+                id="company-name"
+                value={settings.companyName}
+                maxLength={40}
+                onChange={(e) => updateSetting("companyName", e.target.value)}
+                className="w-full rounded-lg border border-input bg-input-background px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              />
+              <p className="text-xs text-muted-foreground mt-1">Shown in the sidebar, sign-in pages and the careers site.</p>
+            </div>
+            <div>
+              <label htmlFor="business-type" className="text-sm font-medium text-foreground mb-2 block">Business type</label>
+              <select
+                id="business-type"
+                value={settings.businessType}
+                onChange={(e) => updateSetting("businessType", e.target.value)}
+                className="w-full rounded-lg border border-input bg-input-background px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              >
+                {["Technology", "Healthcare", "Retail", "Education", "Finance", "Manufacturing", "Hospitality", "Other"].map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground mt-1">Shown on the careers site.</p>
             </div>
           </div>
 

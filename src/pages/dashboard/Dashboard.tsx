@@ -12,6 +12,7 @@ import { toast } from "sonner@2.0.3";
 import { useAuth } from "../../context/AuthContext";
 import { useSharedContext } from "../../context/SharedContext";
 import { EmployeeDashboard } from "../employees/EmployeeDashboard";
+import { StatePanel } from "../../components/common/StatePanel";
 
 // ─── Static HR Data ────────────────────────────────────────────────────────────
 
@@ -22,7 +23,7 @@ import { EmployeeDashboard } from "../employees/EmployeeDashboard";
 
 function HRDashboard() {
   const navigate = useNavigate();
-  const { candidates, interviews, employees, removeInterview } = useSharedContext();
+  const { candidates, interviews, employees, removeInterview, employeesStatus, reloadEmployees } = useSharedContext();
   const [timeRemaining, setTimeRemaining] = useState({ hours: 0, minutes: 0, seconds: 0 });
 
   // Compute Next Interview
@@ -48,12 +49,14 @@ function HRDashboard() {
     return () => clearInterval(timer);
   }, []);
 
-  // Compute Stats Data dynamically
+  // Counts come from the server. While they load we show a dash, not a zero.
+  const loaded = employeesStatus === "ready";
+  const count = (n: number) => (loaded ? n.toString() : "–");
   const statsData = [
-    { title: "Total Employees", value: employees.length.toString(), subtitle: "Employees", change: 5.0, trend: "up", icon: Users },
-    { title: "Scheduled Interviews", value: interviews.length.toString(), subtitle: "Interviews", change: 12.0, trend: "up", icon: Calendar },
-    { title: "Job Applied", value: candidates.length.toString(), subtitle: "Applicants", change: 8.0, trend: "up", icon: UserPlus },
-    { title: "Resigned Employees", value: employees.filter(e => e.status === "Resigned").length.toString(), subtitle: "Employee", change: 0, trend: "down", icon: UserMinus },
+    { title: "Total employees", value: count(employees.length), subtitle: "On the team", icon: Users },
+    { title: "Scheduled interviews", value: count(interviews.length), subtitle: "Booked", icon: Calendar },
+    { title: "Applicants", value: count(candidates.length), subtitle: "In the pipeline", icon: UserPlus },
+    { title: "Resigned", value: count(employees.filter(e => e.status === "Resigned").length), subtitle: "Former staff", icon: UserMinus },
   ];
 
   // Compute basic chart data by interview month (demo logic)
@@ -63,7 +66,7 @@ function HRDashboard() {
     const m = new Date(i.date).getMonth();
     if (!isNaN(m)) interviewCounts[m]++;
   });
-  const chartData = monthNames.map((m, idx) => ({ month: m, value: interviewCounts[idx] })).slice(0, 8); // Showing first 8 for demo
+  const chartData = monthNames.map((m, idx) => ({ month: m, value: interviewCounts[idx] }));
 
   const formatTime = (n: number) => String(n).padStart(2, "0");
 
@@ -71,9 +74,6 @@ function HRDashboard() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
-        <button className="flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 hover:bg-primary/90 transition-all">
-          Export Report
-        </button>
       </div>
 
       {/* Stats */}
@@ -92,14 +92,6 @@ function HRDashboard() {
                   <Icon className="h-5 w-5 text-primary" />
                 </div>
               </div>
-              <div className="mt-4 flex items-center gap-1">
-                {stat.trend === "up"
-                  ? <TrendingUp className="h-4 w-4 text-green-500" />
-                  : <TrendingDown className="h-4 w-4 text-red-500" />}
-                <span className={`text-sm font-semibold ${stat.trend === "up" ? "text-green-500" : "text-red-500"}`}>
-                  {stat.trend === "up" ? "+" : ""}{stat.change}%
-                </span>
-              </div>
             </div>
           );
         })}
@@ -110,30 +102,19 @@ function HRDashboard() {
         <div className="lg:col-span-2 rounded-2xl bg-card p-6 shadow-sm border border-border">
           <div className="mb-6 flex items-center justify-between">
             <h2 className="text-lg font-bold text-foreground">Job Statistics</h2>
-            <select className="rounded-lg border border-input bg-input-background px-3 py-1.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
-              <option>This Month</option>
-              <option>Last Month</option>
-              <option>This Year</option>
-            </select>
+            <span className="text-sm text-muted-foreground">Interviews by month</span>
           </div>
           <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={chartData} barSize={40}>
-              <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: "#9CA3AF", fontSize: 12 }} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fill: "#9CA3AF", fontSize: 12 }} ticks={[0, 2, 4, 6, 8, 10]} />
+            <BarChart data={chartData} barSize={20}>
+              <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+              <YAxis axisLine={false} tickLine={false} allowDecimals={false} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
               <Bar dataKey="value" radius={[20, 20, 20, 20]}>
                 {chartData.map((entry, idx) => (
-                  <Cell key={`cell-${idx}`} fill={entry.month === "Aug" ? "#6B5CE7" : entry.value === 0 ? "#E5E7EB" : "#6B5CE7"} fillOpacity={entry.month === "Aug" ? 1 : entry.value === 0 ? 0.3 : 0.6} />
+                  <Cell key={`cell-${idx}`} fill="var(--primary)" fillOpacity={entry.value === 0 ? 0.15 : 0.85} />
                 ))}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-          {chartData[chartData.length - 1] && (
-            <div className="mt-4 flex items-center justify-end gap-2">
-              <div className="rounded-lg bg-primary px-3 py-1 text-sm font-semibold text-white">
-                {chartData[chartData.length - 1].value}
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="rounded-2xl bg-card p-6 shadow-sm border border-border">
@@ -142,7 +123,7 @@ function HRDashboard() {
             <div className="space-y-4">
               <h3 className="text-xl font-bold text-primary">Interview: {nextInterview.candidate}</h3>
               <p className="text-sm text-muted-foreground">Date: {nextInterview.date} at {nextInterview.time}</p>
-              <div className="flex items-center justify-center rounded-xl bg-gradient-to-br from-purple-50 to-purple-100 py-6">
+              <div className="flex items-center justify-center rounded-xl bg-primary/10 py-6">
                 <div className="text-center">
                   <div className="text-4xl font-bold text-primary">
                     {formatTime(timeRemaining.hours)}:{formatTime(timeRemaining.minutes)}:{formatTime(timeRemaining.seconds)}
@@ -180,14 +161,11 @@ function HRDashboard() {
         </div>
       </div>
 
-      {/* Employee Status + Project Progress */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 rounded-2xl bg-card p-6 shadow-sm border border-border">
+      {/* Employee status */}
+      <div className="grid gap-6">
+        <div className="rounded-2xl bg-card p-6 shadow-sm border border-border">
           <div className="mb-6 flex items-center justify-between">
             <h2 className="text-lg font-bold text-foreground">Employee Status</h2>
-            <button className="flex items-center gap-2 rounded-lg border border-input bg-input-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent transition-all">
-              <SlidersHorizontal className="h-4 w-4" /> Filter &amp; Sort
-            </button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -216,37 +194,21 @@ function HRDashboard() {
                   </tr>
                 ))}
                 {employees.length === 0 && (
-                  <tr><td colSpan={4} className="py-4 text-center text-muted-foreground">No employees found.</td></tr>
+                  <tr>
+                    <td colSpan={4}>
+                      {employeesStatus === "loading" && <StatePanel kind="loading" title="Loading employees" />}
+                      {employeesStatus === "error" && (
+                        <StatePanel kind="error" title="Employees did not load" hint="The server did not answer. Your data is safe." action={{ label: "Try again", onClick: reloadEmployees }} />
+                      )}
+                      {employeesStatus === "ready" && <StatePanel kind="empty" title="No employees yet" hint="Add people from the Employees page." />}
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-card p-6 shadow-sm border border-border">
-          <h2 className="text-sm font-semibold text-muted-foreground mb-6">Project Progress</h2>
-          <div className="flex flex-col items-center justify-center">
-            <div className="relative h-52 w-52">
-              <svg className="h-full w-full" style={{ transform: "rotate(-90deg)" }}>
-                <defs>
-                  <linearGradient id="progressGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#9D8FF0" />
-                    <stop offset="50%" stopColor="#7B5FED" />
-                    <stop offset="100%" stopColor="#5932EA" />
-                  </linearGradient>
-                </defs>
-                <circle cx="104" cy="104" r="85" stroke="#F3F4F6" strokeWidth="18" fill="none" />
-                <circle cx="104" cy="104" r="85" stroke="url(#progressGradient)" strokeWidth="18" fill="none"
-                  strokeDasharray={534.07} strokeDashoffset={534.07 * (1 - 0.41)} strokeLinecap="round"
-                  style={{ filter: "drop-shadow(0px 4px 12px rgba(89,50,234,0.4))", transition: "stroke-dashoffset 1s ease-in-out" }} />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <div className="text-5xl font-bold text-primary">41%</div>
-                <div className="text-xs text-muted-foreground mt-2">Project Ended</div>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -311,7 +273,7 @@ function CandidateDashboard() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">
-            Welcome back, {displayFirstName} 👋
+            Welcome back, {displayFirstName}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Here's an overview of your application status and upcoming schedule.

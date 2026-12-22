@@ -384,7 +384,7 @@ export function Candidate() {
       {/* API Error Banner */}
       {candidatesError && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-          ⚠️ Could not connect to backend: {candidatesError}. Showing empty state.
+          Candidates did not load: {candidatesError}. Reload the page to try again.
         </div>
       )}
       {/* Header */}
@@ -804,6 +804,13 @@ export function Candidate() {
                 </tr>
               </thead>
               <tbody>
+                {filteredCandidates.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
+                      {candidates.length === 0 ? "No candidates yet. They appear here when someone applies." : "No candidate matches the search."}
+                    </td>
+                  </tr>
+                )}
                 {filteredCandidates.map((candidate) => (
                   <tr key={candidate.id} className="border-t border-border hover:bg-muted/20 transition-colors">
                     <td className="px-6 py-4">

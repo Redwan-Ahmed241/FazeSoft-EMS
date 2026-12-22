@@ -5,7 +5,27 @@
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>FazeMate — Empowering Hiring. Accelerating Careers.</title>
+    <title>FazeMate</title>
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Runs before first paint so dark and system users never see a light flash.
+      (function () {
+        try {
+          var t = localStorage.getItem('fazemate_theme');
+          if (t !== 'light' && t !== 'dark') t = 'system';
+          var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+          var r = document.documentElement;
+          if (dark) r.classList.add('dark');
+          r.style.colorScheme = dark ? 'dark' : 'light';
+          var s = JSON.parse(localStorage.getItem('fazemate_settings') || 'null');
+          if (s && /^#[0-9a-fA-F]{6}$/.test(s.brandColor || '')) {
+            r.style.setProperty('--primary', s.brandColor);
+            r.style.setProperty('--ring', s.brandColor);
+            r.style.setProperty('--sidebar-primary', s.brandColor);
+          }
+        } catch (e) {}
+      })();
+    </script>
     </head>
 
     <body>

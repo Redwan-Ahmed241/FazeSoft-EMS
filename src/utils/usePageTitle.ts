@@ -1,8 +1,10 @@
 import { useEffect } from "react";
+import { readBrand } from "./brand";
 
-/** Sets the browser tab title for the current page, e.g. "Sign in – FazeMate". */
+/** Sets the browser tab title for the current page, e.g. "Sign in – Acme". */
 export function usePageTitle(title: string) {
   useEffect(() => {
-    document.title = title ? `${title} – FazeMate` : "FazeMate";
+    const name = readBrand().name;
+    document.title = title ? `${title} – ${name}` : name;
   }, [title]);
 }
