@@ -211,9 +211,9 @@ function mapApiEmployee(u: UserOut): EmployeeData {
   };
 }
 
-// Only these four exist on the server. Anything else is refused, not guessed.
+// Role names as stored on the server (role.name). Anything else is refused, not guessed.
 function toApiRole(uiRole: string) {
-  const map = { "Super Admin": "admin", "HR Manager": "hr", "Employee": "employee", "Viewer": "candidate" } as const;
+  const map = { "Super Admin": "CTO", "HR Manager": "HR", "Employee": "Intern", "Viewer": "Candidate" } as const;
   const role = map[uiRole as keyof typeof map];
   if (!role) throw new Error(`The "${uiRole}" role is not supported yet.`);
   return role;
@@ -610,12 +610,12 @@ export function SharedProvider({ children }: { children: ReactNode }) {
             employment_status: emp.status,
           });
           if (emp.role && emp.role !== "Employee") {
-            created = await authApi.setRole(created.id, toApiRole(emp.role));
+            created = await authApi.changeRole(created.id, { role_name: toApiRole(emp.role) });
           }
           setEmployees((prev) => [...prev, mapApiEmployee(created)]);
         },
         updateEmployeeRole: async (id, newRole) => {
-          await authApi.setRole(String(id), toApiRole(newRole));
+          await authApi.changeRole(String(id), { role_name: toApiRole(newRole) });
           setEmployees((prev) => prev.map((e) => (e.id === id ? { ...e, role: newRole } : e)));
         },
         jobs,
