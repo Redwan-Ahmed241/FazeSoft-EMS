@@ -187,12 +187,13 @@
 .portal-hero-section {
   background: #ffffff;
   border-bottom: 1px solid #e8eaed;
-  padding: 48px 24px 56px;
+  padding: 48px 0 56px;
 }
 
 .portal-hero-inner {
   max-width: 1200px;
   margin: 0 auto;
+  padding: 0 24px;
 }
 
 .portal-hero-title {
@@ -216,7 +217,6 @@
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 4px 16px rgba(74, 123, 247, 0.08);
-  max-width: 900px;
 }
 
 .portal-search-field {
@@ -294,7 +294,6 @@
   margin-top: 16px;
   font-size: 0.875rem;
   color: #5f6368;
-  max-width: 900px;
 }
 
 .portal-job-count strong {
@@ -982,4 +981,21 @@
   font-size: 0.75rem;
   color: #9aa0a6;
   margin: 2px 0 0;
+}
+
+.portal-footer-column button.portal-footer-link {
+  background: none; border: none; padding: 0; font: inherit;
+  color: inherit; text-align: left; cursor: pointer;
+}
+.portal-footer-column button.portal-footer-link:hover,
+.portal-footer-column a:hover { text-decoration: underline; }
+.portal-job-row:focus-visible, .portal-action-card:focus-visible {
+  outline: 2px solid #4A7BF7; outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+  .portal-btn-cv, .portal-btn-signin, .portal-btn-logout, .portal-search-location-btn,
+  .portal-filter-pill, .portal-btn-apply-row, .portal-nav-link {
+    min-height: 44px; min-width: 44px;
+  }
 }

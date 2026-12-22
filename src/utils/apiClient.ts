@@ -48,7 +48,9 @@ class ApiClient {
   private async handleResponse<T>(response: Response): Promise<T> {
     // Handle 401 - Token expired or invalid
     // A 401 with no token is a failed login, not an expired session.
-    if (response.status === 401 && localStorage.getItem('token')) {
+    // Login and signup answer 401 for a wrong password: show that message instead.
+    const isCredentialCall = /\/auth\/(login|signup)$/.test(response.url);
+    if (response.status === 401 && localStorage.getItem('token') && !isCredentialCall) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       localStorage.removeItem('fazemate_user');

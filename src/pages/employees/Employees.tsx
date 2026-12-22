@@ -54,7 +54,7 @@ export function Employees() {
     }
     // Generate a random temporary password for the new employee
     const tempPassword = Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) =>
-      n.toString(36)
+      n.toString(36).padStart(7, "0")
     ).join("").slice(0, 14);
     try {
       await addEmployee({

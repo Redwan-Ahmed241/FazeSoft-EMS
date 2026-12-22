@@ -69,8 +69,14 @@ export const PortalAuthProvider: React.FC<{ children: ReactNode }> = ({ children
     startSession(
       await portalRequest<Token>('POST', '/auth/signup', { email, password, full_name: fullName }, null)
     );
-    const saved = await portalRequest<UserOut>('PUT', '/auth/me', { phone, location, skills });
-    setCandidate(toCandidate(saved));
+    // The account exists now. A failed profile save must not look like a failed signup.
+    try {
+      const saved = await portalRequest<UserOut>('PUT', '/auth/me', { phone, location, skills });
+      setCandidate(toCandidate(saved));
+    } catch (err) {
+      console.error('Profile details were not saved:', err);
+      toast.warning("Your account is ready, but your profile details were not saved. Add them from your profile.");
+    }
     toast.info("We sent a verification link to your email.");
   };
 

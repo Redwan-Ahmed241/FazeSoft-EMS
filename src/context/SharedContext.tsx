@@ -212,10 +212,12 @@ function mapApiEmployee(u: UserOut): EmployeeData {
 }
 
 // Role names as stored on the server (role.name). Anything else is refused, not guessed.
+// "Employee" is deliberately absent: it covers many server roles (Senior_Backend, Intern, ...),
+// and picking one here would overwrite the person's real role. Use the Roles page for those.
 function toApiRole(uiRole: string) {
-  const map = { "Super Admin": "CTO", "HR Manager": "HR", "Employee": "Intern", "Viewer": "Candidate" } as const;
+  const map = { "Super Admin": "CTO", "HR Manager": "HR", "Viewer": "Candidate" } as const;
   const role = map[uiRole as keyof typeof map];
-  if (!role) throw new Error(`The "${uiRole}" role is not supported yet.`);
+  if (!role) throw new Error(`Use the Roles page to set "${uiRole}": it keeps the person's specific role.`);
   return role;
 }
 

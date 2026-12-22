@@ -1,3 +1,4 @@
+import { usePageTitle } from '../../utils/usePageTitle';
 import { useState, FormEvent, ChangeEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { motion } from 'motion/react';
@@ -20,7 +21,7 @@ function StepItem({ number, text, active = false }: { number: number; text: stri
         width: '28px', height: '28px', borderRadius: '50%', flexShrink: 0,
         fontSize: '12px', fontWeight: 600,
         background: active ? '#000' : 'rgba(255,255,255,0.10)',
-        color: active ? '#fff' : 'rgba(255,255,255,0.4)',
+        color: active ? '#fff' : 'rgba(255,255,255,0.65)',
       }}>
         {number}
       </span>
@@ -45,6 +46,7 @@ const heroItem = {
 // ── Main Component ────────────────────────────────────────────
 
 export default function Signup() {
+  usePageTitle('Create account');
   const navigate   = useNavigate();
   const { signup, pendingVerification, pendingEmail, setPendingVerification } = useAuth();
 
@@ -67,7 +69,7 @@ export default function Signup() {
       setError('Please fill in all required fields'); return;
     }
     if (form.password.length < 8) {
-      setError('Password requires at least 8 symbols'); return;
+      setError('Password must be at least 8 characters'); return;
     }
     if (form.password !== form.confirmPassword) {
       setError('Passwords do not match'); return;
@@ -148,7 +150,7 @@ export default function Signup() {
               <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.6)', margin: 0, lineHeight: 1.6 }}>
                 We've sent a temporary verification link to <strong style={{ color: '#fff' }}>{pendingEmail}</strong>.
               </p>
-              <p style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)', margin: 0, lineHeight: 1.6 }}>
+              <p style={{ fontSize: '13px', color: 'rgba(255,255,255,0.65)', margin: 0, lineHeight: 1.6 }}>
                 Click the link in the email to confirm your account, then you will be able to log in.
               </p>
             </div>
@@ -156,7 +158,7 @@ export default function Signup() {
             <div style={{
               width: '100%', padding: '16px', borderRadius: '12px',
               background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)',
-              fontSize: '12px', color: 'rgba(255,255,255,0.4)', textAlign: 'left', lineHeight: 1.6
+              fontSize: '12px', color: 'rgba(255,255,255,0.65)', textAlign: 'left', lineHeight: 1.6
             }}>
               <strong style={{ color: 'rgba(255,255,255,0.7)', display: 'block', marginBottom: '4px' }}>Didn't receive the email?</strong>
               Check your spam folder or wait a couple of minutes.
@@ -242,16 +244,16 @@ export default function Signup() {
           {/* Header */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <h2 style={{ fontSize: '28px', fontWeight: 500, letterSpacing: '-0.03em', margin: 0, color: '#fff' }}>
-              Create New Profile
+              Create your account
             </h2>
-            <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.4)', margin: 0 }}>
-              Input your basic details to begin the journey.
+            <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.65)', margin: 0 }}>
+              Enter your details to get started.
             </p>
           </div>
 
           {/* Error */}
           {error && (
-            <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '12px', padding: '12px 16px', fontSize: '14px', color: '#f87171' }}>
+            <div role="alert" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '12px', padding: '12px 16px', fontSize: '14px', color: '#f87171' }}>
               {error}
             </div>
           )}
@@ -264,16 +266,16 @@ export default function Signup() {
             {/* Name row */}
             <div className="auth-name-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>First Name</label>
-                <input name="firstName" type="text" placeholder="John" value={form.firstName} onChange={handleChange} required style={inputStyle}
-                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px rgba(255,255,255,0.2)')}
+                <label htmlFor="firstName" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>First Name</label>
+                <input id="firstName" name="firstName" autoComplete="given-name" type="text" placeholder="First name" value={form.firstName} onChange={handleChange} required style={inputStyle}
+                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
                   onBlur={e => (e.target.style.boxShadow = 'none')}
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Last Name</label>
-                <input name="lastName" type="text" placeholder="Doe" value={form.lastName} onChange={handleChange} style={inputStyle}
-                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px rgba(255,255,255,0.2)')}
+                <label htmlFor="lastName" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Last Name</label>
+                <input id="lastName" name="lastName" autoComplete="family-name" type="text" placeholder="Last name" value={form.lastName} onChange={handleChange} style={inputStyle}
+                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
                   onBlur={e => (e.target.style.boxShadow = 'none')}
                 />
               </div>
@@ -281,39 +283,41 @@ export default function Signup() {
 
             {/* Email */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <label style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Email</label>
-              <input name="email" type="email" placeholder="you@company.com" value={form.email} onChange={handleChange} required style={inputStyle}
-                onFocus={e => (e.target.style.boxShadow = '0 0 0 2px rgba(255,255,255,0.2)')}
+              <label htmlFor="email" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Email</label>
+              <input id="email" name="email" autoComplete="email" type="email" placeholder="you@company.com" value={form.email} onChange={handleChange} required style={inputStyle}
+                onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
                 onBlur={e => (e.target.style.boxShadow = 'none')}
               />
             </div>
 
             {/* Password */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <label style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Password</label>
+              <label htmlFor="password" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Password</label>
               <div style={{ position: 'relative' }}>
-                <input name="password" type={showPwd ? 'text' : 'password'} placeholder="Min. 8 characters" value={form.password} onChange={handleChange} required
+                <input id="password" name="password" autoComplete="new-password" aria-describedby="pwd-hint" type={showPwd ? 'text' : 'password'} placeholder="At least 8 characters" value={form.password} onChange={handleChange} required
                   style={{ ...inputStyle, paddingRight: '44px' }}
-                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px rgba(255,255,255,0.2)')}
+                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
                   onBlur={e => (e.target.style.boxShadow = 'none')}
                 />
                 <button type="button" onClick={() => setShowPwd(p => !p)} style={{
-                  position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)',
-                  background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(255,255,255,0.4)', padding: 0,
-                }}>
+                  position: 'absolute', right: 0, top: 0, width: '44px', height: '44px',
+                  background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(255,255,255,0.65)', padding: 0,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                }}
+                  aria-label={showPwd ? 'Hide password' : 'Show password'} aria-pressed={showPwd}>
                   {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
-              <p style={{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', margin: 0 }}>
-                Requires at least 8 symbols.
+              <p id="pwd-hint" style={{ fontSize: '12px', color: 'rgba(255,255,255,0.65)', margin: 0 }}>
+                Use at least 8 characters.
               </p>
             </div>
 
             {/* Confirm password */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <label style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Confirm Password</label>
-              <input name="confirmPassword" type="password" placeholder="Repeat your password" value={form.confirmPassword} onChange={handleChange} required style={inputStyle}
-                onFocus={e => (e.target.style.boxShadow = '0 0 0 2px rgba(255,255,255,0.2)')}
+              <label htmlFor="confirmPassword" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Confirm Password</label>
+              <input id="confirmPassword" name="confirmPassword" autoComplete="new-password" type="password" placeholder="Repeat your password" value={form.confirmPassword} onChange={handleChange} required style={inputStyle}
+                onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
                 onBlur={e => (e.target.style.boxShadow = 'none')}
               />
             </div>
@@ -341,7 +345,7 @@ export default function Signup() {
           </form>
 
           {/* Footer */}
-          <p style={{ textAlign: 'center', fontSize: '14px', color: 'rgba(255,255,255,0.4)', margin: 0 }}>
+          <p style={{ textAlign: 'center', fontSize: '14px', color: 'rgba(255,255,255,0.65)', margin: 0 }}>
             Member of the team?{' '}
             <Link to="/" style={{ color: '#fff', fontWeight: 600, textDecoration: 'none' }}>Log in</Link>
           </p>

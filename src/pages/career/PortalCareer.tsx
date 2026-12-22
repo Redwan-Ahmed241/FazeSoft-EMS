@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Search, Briefcase, MapPin, DollarSign, Clock, User, Lock, Mail, 
@@ -8,27 +8,13 @@ import {
 } from 'lucide-react';
 import { usePortalAuth } from '../../context/PortalAuthContext';
 import { usePortal } from '../../context/PortalContext';
+import { usePageTitle } from '../../utils/usePageTitle';
 import './PortalCareer.css';
 
-// Department color mapping
-const DEPT_COLORS: Record<string, string> = {
-  'Engineering': '#4A7BF7',
-  'Design': '#E84393',
-  'Product': '#00B894',
-  'Marketing': '#FDCB6E',
-  'Analytics': '#6C5CE7',
-  'Sales': '#FF7675',
-  'HR': '#00CEC9',
-  'Finance': '#2D3436',
-};
-
-function getDeptColor(dept: string) {
-  return DEPT_COLORS[dept] || '#4A7BF7';
-}
-
-function getDeptInitials(dept: string) {
-  return dept ? dept.slice(0, 2).toUpperCase() : 'JB';
-}
+// Every opening is a FazeMate role, so the avatar is the company mark
+// (the department is already shown beside it).
+const COMPANY_COLOR = '#4A7BF7';
+const COMPANY_INITIALS = 'FM';
 
 function InitialsCircle({ name, size = 32 }: { name: string; size?: number }) {
   const words = name.trim().split(/\s+/);
@@ -44,6 +30,8 @@ function InitialsCircle({ name, size = 32 }: { name: string; size?: number }) {
 }
 
 export function PortalCareer() {
+  usePageTitle('Careers');
+  const navigate = useNavigate();
   const { candidate, isAuthenticated, login, signup, logout, updateProfile } = usePortalAuth();
   const { jobs, applications, isLoading, applyToJob } = usePortal();
 
@@ -173,9 +161,10 @@ export function PortalCareer() {
     switch (status) {
       case 'Applied': return 'portal-status-badge portal-status-applied';
       case 'Screened': return 'portal-status-badge portal-status-review';
-      case 'Under Review': return 'portal-status-badge portal-status-review';
-      case 'Shortlisted': return 'portal-status-badge portal-status-shortlisted';
-      case 'Selected': return 'portal-status-badge portal-status-selected';
+      case 'Interview': return 'portal-status-badge portal-status-shortlisted';
+      case 'Offer': return 'portal-status-badge portal-status-shortlisted';
+      case 'Hired': return 'portal-status-badge portal-status-selected';
+      case 'Approved': return 'portal-status-badge portal-status-selected';
       case 'Rejected': return 'portal-status-badge portal-status-rejected';
       default: return 'portal-status-badge';
     }
@@ -235,7 +224,7 @@ export function PortalCareer() {
                   <InitialsCircle name={candidate.fullName} size={32} />
                   <span className="portal-user-name">{candidate.fullName.split(' ')[0]}</span>
                 </button>
-                <button className="portal-btn-logout" onClick={logout} title="Sign Out">
+                <button className="portal-btn-logout" onClick={logout} title="Sign Out" aria-label="Sign out">
                   <LogOut style={{ width: 16, height: 16 }} />
                 </button>
               </>
@@ -284,7 +273,7 @@ export function PortalCareer() {
                 value={whereQuery}
                 onChange={e => setWhereQuery(e.target.value)}
               />
-              <button className="portal-search-location-btn" title="Use current location">
+              <button className="portal-search-location-btn" title="Use current location" aria-label="Use current location">
                 <Crosshair style={{ width: 18, height: 18 }} />
               </button>
             </div>
@@ -297,8 +286,12 @@ export function PortalCareer() {
           </div>
 
           <div className="portal-job-count">
-            <strong>{filteredJobs.length}</strong> {filteredJobs.length === 1 ? 'job' : 'jobs'} published
-            {(whatQuery || whereQuery) && ' matching your search'}
+            {isLoading ? 'Loading jobs…' : (
+              <>
+                <strong>{filteredJobs.length}</strong> {filteredJobs.length === 1 ? 'job' : 'jobs'} published
+                {(whatQuery || whereQuery) && ' matching your search'}
+              </>
+            )}
           </div>
         </div>
       </section>
@@ -326,11 +319,14 @@ export function PortalCareer() {
         </div>
         <div 
           className="portal-action-card"
-          onClick={() => window.open('/dashboard', '_blank')}
+          role="link"
+          tabIndex={0}
+          onClick={() => navigate('/dashboard')}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate('/dashboard'); } }}
         >
           <div className="portal-action-card-content">
             <h3>Post a job</h3>
-            <p>Find the perfect candidate</p>
+            <p>Recruiters: sign in to the HR dashboard</p>
           </div>
           <div className="portal-action-card-icon">
             <Send style={{ width: 24, height: 24 }} />
@@ -339,7 +335,7 @@ export function PortalCareer() {
       </div>
 
       {/* ─── Job Listings ─── */}
-      <section className="portal-listings-section">
+      <section className="portal-listings-section" id="jobs">
 
         <div className="portal-section-header">
           <h2 className="portal-section-title">Latest Jobs</h2>
@@ -383,9 +379,9 @@ export function PortalCareer() {
               >
                 <div 
                   className="portal-job-row-icon"
-                  style={{ backgroundColor: getDeptColor(job.department) }}
+                  style={{ backgroundColor: COMPANY_COLOR }}
                 >
-                  {getDeptInitials(job.department)}
+                  {COMPANY_INITIALS}
                 </div>
                 <div className="portal-job-row-body">
                   <h3 className="portal-job-row-title">{job.title}</h3>
@@ -429,25 +425,17 @@ export function PortalCareer() {
           </div>
           <div className="portal-footer-column">
             <h4>Job Seekers</h4>
-            <a href="#">Search jobs</a>
-            <a href="#">Post your CV</a>
-            <a href="#">Career advice</a>
+            <a href="#jobs">Search jobs</a>
+            {!isAuthenticated && (
+              <button type="button" className="portal-footer-link"
+                onClick={() => { setAuthMode('signup'); setShowAuthModal(true); }}>
+                Post your CV
+              </button>
+            )}
           </div>
           <div className="portal-footer-column">
             <h4>Recruiters</h4>
-            <Link to="/dashboard">Post a job</Link>
             <Link to="/dashboard">HR Dashboard</Link>
-          </div>
-          <div className="portal-footer-column">
-            <h4>Company</h4>
-            <a href="#">About us</a>
-            <a href="#">Contact</a>
-            <a href="#">FAQs</a>
-          </div>
-          <div className="portal-footer-column">
-            <h4>Legal</h4>
-            <a href="#">Privacy Policy</a>
-            <a href="#">Terms of Service</a>
           </div>
         </div>
       </footer>
@@ -473,9 +461,9 @@ export function PortalCareer() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
                 <div 
                   className="portal-job-row-icon"
-                  style={{ backgroundColor: getDeptColor(selectedJob.department), width: 52, height: 52, fontSize: '1.1rem' }}
+                  style={{ backgroundColor: COMPANY_COLOR, width: 52, height: 52, fontSize: '1.1rem' }}
                 >
-                  {getDeptInitials(selectedJob.department)}
+                  {COMPANY_INITIALS}
                 </div>
                 <div>
                   <h2 className="portal-modal-title">{selectedJob.title}</h2>

@@ -1,3 +1,4 @@
+import { usePageTitle } from '../../utils/usePageTitle';
 import { useState, FormEvent, ChangeEvent, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { motion } from 'motion/react';
@@ -18,6 +19,7 @@ const heroItem = {
 // ── Main Component ────────────────────────────────────────────
 
 export default function Login() {
+  usePageTitle('Sign in');
   const navigate = useNavigate();
   const { login, isAuthenticated } = useAuth();
 
@@ -115,14 +117,14 @@ export default function Login() {
             <h2 style={{ fontSize: '28px', fontWeight: 500, letterSpacing: '-0.03em', margin: 0, color: '#fff' }}>
               Welcome back
             </h2>
-            <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.4)', margin: 0 }}>
+            <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.65)', margin: 0 }}>
               Sign in to your FazeMate account.
             </p>
           </div>
 
           {/* Error */}
           {error && (
-            <div style={{
+            <div role="alert" style={{
               background: 'rgba(239,68,68,0.10)', border: '1px solid rgba(239,68,68,0.30)',
               borderRadius: '12px', padding: '12px 16px', fontSize: '14px', color: '#f87171',
             }}>
@@ -137,44 +139,43 @@ export default function Login() {
 
             {/* Email */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <label style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Email address</label>
+              <label htmlFor="email" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Email address</label>
               <input
-                name="email" type="email" placeholder="you@company.com"
+                id="email" name="email" type="email" autoComplete="email" placeholder="you@company.com"
                 value={form.email} onChange={handleChange} required
                 style={inputStyle}
-                onFocus={e => (e.target.style.boxShadow = '0 0 0 2px rgba(255,255,255,0.2)')}
+                onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
                 onBlur={e => (e.target.style.boxShadow = 'none')}
               />
             </div>
 
             {/* Password */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <label style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Password</label>
-                <Link to="#" style={{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', textDecoration: 'none', fontWeight: 500 }}
-                  onMouseEnter={e => (e.currentTarget.style.color = '#fff')}
-                  onMouseLeave={e => (e.currentTarget.style.color = 'rgba(255,255,255,0.4)')}
-                >
-                  Forgot password?
-                </Link>
-              </div>
+              <label htmlFor="password" style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>Password</label>
               <div style={{ position: 'relative' }}>
                 <input
-                  name="password" type={showPwd ? 'text' : 'password'} placeholder="Enter your password"
+                  id="password" name="password" autoComplete="current-password" type={showPwd ? 'text' : 'password'} placeholder="Enter your password"
                   value={form.password} onChange={handleChange} required
                   style={{ ...inputStyle, paddingRight: '44px' }}
-                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px rgba(255,255,255,0.2)')}
+                  onFocus={e => (e.target.style.boxShadow = '0 0 0 2px #000, 0 0 0 4px #fff')}
                   onBlur={e => (e.target.style.boxShadow = 'none')}
                 />
                 <button type="button" onClick={() => setShowPwd(p => !p)} style={{
-                  position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)',
+                  position: 'absolute', right: 0, top: 0, width: '44px', height: '44px',
                   background: 'none', border: 'none', cursor: 'pointer',
-                  color: 'rgba(255,255,255,0.4)', padding: 0,
-                  display: 'flex', alignItems: 'center',
-                }}>
+                  color: 'rgba(255,255,255,0.65)', padding: 0,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                }}
+                  aria-label={showPwd ? 'Hide password' : 'Show password'} aria-pressed={showPwd}>
                   {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
+              <Link to="#" style={{ alignSelf: 'flex-end', display: 'inline-flex', alignItems: 'center', minHeight: '44px', padding: '0 4px', fontSize: '13px', color: 'rgba(255,255,255,0.65)', textDecoration: 'none', fontWeight: 500 }}
+                onMouseEnter={e => (e.currentTarget.style.color = '#fff')}
+                onMouseLeave={e => (e.currentTarget.style.color = 'rgba(255,255,255,0.65)')}
+              >
+                Forgot password?
+              </Link>
             </div>
 
             {/* Remember me */}
@@ -205,7 +206,7 @@ export default function Login() {
           </form>
 
           {/* Footer */}
-          <p style={{ textAlign: 'center', fontSize: '14px', color: 'rgba(255,255,255,0.4)', margin: 0 }}>
+          <p style={{ textAlign: 'center', fontSize: '14px', color: 'rgba(255,255,255,0.65)', margin: 0 }}>
             Don't have an account?{' '}
             <Link to="/signup" style={{ color: '#fff', fontWeight: 600, textDecoration: 'none' }}
               onMouseEnter={e => (e.currentTarget.style.opacity = '0.7')}

@@ -138,16 +138,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (stored && token) {
       try { setUser(JSON.parse(stored)); } catch { localStorage.removeItem(LS_USER); }
       // Roles can change and tokens expire: confirm with the server.
+      // Stay on the loading screen until the server answers, so an expired token
+      // never flashes the dashboard before the redirect to login.
       authApi.me()
         .then((me) => {
           const fresh = toUser(me);
           localStorage.setItem(LS_USER, JSON.stringify(fresh));
           setUser(fresh);
         })
-        .catch((err) => console.warn('Could not refresh session:', err));
-    } else {
-      localStorage.removeItem(LS_USER);
+        .catch((err) => console.warn('Could not refresh session:', err))
+        .finally(() => setIsLoading(false));
+      return;
     }
+    localStorage.removeItem(LS_USER);
     setIsLoading(false);
   }, []);
 
