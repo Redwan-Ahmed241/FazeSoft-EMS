@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { useCachedState } from "../utils/useCachedState";
 import { usePortalAuth } from './PortalAuthContext';
 import { portalRequest, portalToken } from '../api/portal';
 import { getToken } from '../api/client';
@@ -76,9 +77,12 @@ const toApplication = (a: any): PortalApplication => ({
 /** `staff` = used inside the dashboard, with the staff session. */
 export const PortalProvider: React.FC<{ children: ReactNode; staff?: boolean }> = ({ children, staff }) => {
   const { candidate } = usePortalAuth();
-  const [jobs, setJobs] = useState<PortalJob[]>([]);
-  const [applications, setApplications] = useState<PortalApplication[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [jobs, setJobs, hasJobs] = useCachedState<PortalJob[]>("publicJobs", []);
+  const [applications, setApplications] = useCachedState<PortalApplication[]>(
+    staff ? "applications:staff" : "applications:mine",
+    []
+  );
+  const [isLoading, setIsLoading] = useState(!hasJobs);
   const [jobsError, setJobsError] = useState(false);
 
   const sessionToken = () => (staff ? getToken() : portalToken.get());

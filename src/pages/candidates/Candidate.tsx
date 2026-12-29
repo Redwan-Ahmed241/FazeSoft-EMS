@@ -600,14 +600,14 @@ export function Candidate() {
                     {candidate.status !== "Approved" && candidate.status !== "Rejected" && (
                       <>
                         <button
-                          onClick={() => { updateCandidateStatus(candidate.id, "Approved"); toast.success(`✅ ${candidate.name} approved!`); }}
+                          onClick={() => { updateCandidateStatus(candidate.id, "Approved").then((saved) => saved && toast.success(`✅ ${candidate.name} approved!`)); }}
                           className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 transition-all shadow-sm"
                         >
                           <CheckCircle2 className="h-4 w-4" />
                           Approve
                         </button>
                         <button
-                          onClick={() => { updateCandidateStatus(candidate.id, "Rejected"); toast.error(`❌ ${candidate.name} rejected.`); }}
+                          onClick={() => { updateCandidateStatus(candidate.id, "Rejected").then((saved) => saved && toast.error(`❌ ${candidate.name} rejected.`)); }}
                           className="flex items-center gap-2 rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600 transition-all shadow-sm"
                         >
                           <XCircle className="h-4 w-4" />
@@ -748,13 +748,13 @@ export function Candidate() {
                       {candidate.status !== "Approved" && candidate.status !== "Rejected" && (
                         <div className="flex gap-2 mt-2">
                           <button
-                            onClick={() => { updateCandidateStatus(candidate.id, "Approved"); toast.success(`✅ ${candidate.name} approved!`); }}
+                            onClick={() => { updateCandidateStatus(candidate.id, "Approved").then((saved) => saved && toast.success(`✅ ${candidate.name} approved!`)); }}
                             className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-green-600 py-1.5 text-xs font-semibold text-white hover:bg-green-700 transition-all"
                           >
                             <CheckCircle2 className="h-3 w-3" /> Approve
                           </button>
                           <button
-                            onClick={() => { updateCandidateStatus(candidate.id, "Rejected"); toast.error(`❌ ${candidate.name} rejected.`); }}
+                            onClick={() => { updateCandidateStatus(candidate.id, "Rejected").then((saved) => saved && toast.error(`❌ ${candidate.name} rejected.`)); }}
                             className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-red-500 py-1.5 text-xs font-semibold text-white hover:bg-red-600 transition-all"
                           >
                             <XCircle className="h-3 w-3" /> Reject
@@ -900,14 +900,14 @@ export function Candidate() {
                         {candidate.status !== "Approved" && candidate.status !== "Rejected" ? (
                           <>
                             <button
-                              onClick={() => { updateCandidateStatus(candidate.id, "Approved"); toast.success(`✅ ${candidate.name} approved!`); }}
+                              onClick={() => { updateCandidateStatus(candidate.id, "Approved").then((saved) => saved && toast.success(`✅ ${candidate.name} approved!`)); }}
                               className="flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-2 text-xs font-semibold text-white hover:bg-green-700 transition-all shadow-sm"
                               title="Approve Candidate"
                             >
                               <CheckCircle2 className="h-4 w-4" /> Approve
                             </button>
                             <button
-                              onClick={() => { updateCandidateStatus(candidate.id, "Rejected"); toast.error(`❌ ${candidate.name} rejected.`); }}
+                              onClick={() => { updateCandidateStatus(candidate.id, "Rejected").then((saved) => saved && toast.error(`❌ ${candidate.name} rejected.`)); }}
                               className="flex items-center gap-1.5 rounded-lg bg-red-500 px-3 py-2 text-xs font-semibold text-white hover:bg-red-600 transition-all shadow-sm"
                               title="Reject Candidate"
                             >

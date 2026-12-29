@@ -1,4 +1,6 @@
+import { isConflict } from "../../utils/changes";
 import React, { useEffect, useState } from "react";
+import { useCachedState } from "../../utils/useCachedState";
 import {
   ArrowRight,
   CalendarDays,
@@ -77,8 +79,8 @@ const isTaskOverdue = (deadline: string, status: TaskStatus) => {
 
 export function MyTasks() {
   const { user } = useAuth();
-  const [myTasks, setMyTasks] = useState<TaskOut[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [myTasks, setMyTasks, hasMyTasks] = useCachedState<TaskOut[]>("myTasks", []);
+  const [loading, setLoading] = useState(!hasMyTasks);
 
   // Submit work modal state
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
@@ -127,7 +129,7 @@ export function MyTasks() {
       }
 
       try {
-        setLoading(true);
+        setLoading(!hasMyTasks);
         setMyTasks(await taskApi.mine());
       } catch (err: unknown) {
         console.error("Failed to load employee tasks:", err);
@@ -153,11 +155,13 @@ export function MyTasks() {
     );
 
     try {
-      await taskApi.update(projectId, taskId, { status: to });
+      const from = previousTasks.find((t) => t.task_id === taskId)?.status;
+      await taskApi.update(projectId, taskId, { status: to, expected: { status: from } });
       toast.success(label);
     } catch (err: unknown) {
-      // Revert on error
+      // Revert on error; after a conflict, show what the server has now.
       setMyTasks(previousTasks);
+      if (isConflict(err)) setMyTasks(await taskApi.mine().catch(() => previousTasks));
       const message =
         err instanceof Error ? err.message : "Failed to update task status";
       toast.error(message);

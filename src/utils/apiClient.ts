@@ -7,6 +7,8 @@
  * const result = await apiClient.post('/employees', { name: 'John' });
  */
 
+import { pageCache } from './pageCache';
+
 export const getApiBaseUrl = (): string => {
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL;
@@ -54,6 +56,7 @@ class ApiClient {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       localStorage.removeItem('fazemate_user');
+      pageCache.clear();
       const base = window.location.pathname.startsWith('/ems') ? '/ems/login' : '/login';
       window.location.href = base;
       throw new Error('Session expired. Please login again.');
@@ -85,7 +88,7 @@ class ApiClient {
       } catch {
         // use default status message
       }
-      throw new Error(errorMessage);
+      throw Object.assign(new Error(errorMessage), { status: response.status });
     }
 
     // Parse successful response

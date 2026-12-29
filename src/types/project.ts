@@ -21,6 +21,8 @@ export interface ProjectCreate {
 }
 
 export interface ProjectUpdate {
+  /** What the changed fields held when editing began; a mismatch is answered with 409. */
+  expected?: Record<string, unknown>;
   project_name?: string;
   project_code?: string;
   description?: string;
