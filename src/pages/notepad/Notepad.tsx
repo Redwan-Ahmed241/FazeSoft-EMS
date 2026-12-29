@@ -49,6 +49,8 @@ const saveContent = (noteId: string, content: string) => {
 };
 
 export function Notepad() {
+  // Nothing this screen loaded may be stored once another account signs in.
+  const [sameAccount] = useState(() => noteCache.session());
   const [conflictId, setConflictId] = useState<string | null>(null);
   const [cachedList] = useState(() => noteCache.getList());
   const [notes, setNotes] = useState<NoteListOut[]>(cachedList ?? []);
@@ -135,6 +137,7 @@ export function Notepad() {
     if (!conflictId) return;
     try {
       const theirs = await noteApi.get(conflictId);
+      if (!sameAccount()) return;
       const mine = noteCache.get(conflictId) ?? "";
       // Overwrite knowingly: start from their text.
       noteCache.saved(conflictId, theirs.content);
@@ -181,8 +184,8 @@ export function Notepad() {
   }, [cachedList]);
 
   useEffect(() => {
-    if (!loading && !error) noteCache.setList(notes);
-  }, [notes, loading, error]);
+    if (!loading && !error && sameAccount()) noteCache.setList(notes);
+  }, [notes, loading, error, sameAccount]);
 
   // Load the selected note or subsection into the editor, from cache first.
   useEffect(() => {
@@ -204,7 +207,7 @@ export function Notepad() {
     (async () => {
       try {
         const note = await noteApi.get(editorNoteId);
-        if (cancelled) return;
+        if (cancelled || !sameAccount()) return;
         const html = noteCache.receive(editorNoteId, note.content, requested);
         setDoc((prev) => {
           if (!prev || prev.id !== editorNoteId) return { id: editorNoteId, html, revision: 0 };
@@ -228,7 +231,7 @@ export function Notepad() {
   useEffect(() => () => void flush(), [flush]);
 
   const handleEditorChange = (html: string) => {
-    if (!editorNoteId) return;
+    if (!editorNoteId || !sameAccount()) return;
     noteCache.edit(editorNoteId, html);
     setDoc((prev) => (prev?.id === editorNoteId ? { ...prev, html } : prev));
     pendingRef.current = { noteId: editorNoteId, content: html };

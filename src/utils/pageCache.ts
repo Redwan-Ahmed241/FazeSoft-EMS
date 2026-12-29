@@ -36,6 +36,8 @@ export function createPageCache(getOwner: () => string, storage?: Store) {
   };
 
   const api = {
+    /** Fingerprint of the account signed in right now. */
+    owner: () => fingerprint(getOwner()),
     get<T>(key: string): T | undefined {
       sync();
       return values.get(key) as T | undefined;

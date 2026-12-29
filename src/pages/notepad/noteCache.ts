@@ -31,6 +31,11 @@ export function createNoteCache<T>(getOwner: () => string | null, store?: Store)
   const persist = () => store?.write(state);
 
   return {
+    /** Take before requesting: false once someone else is signed in. */
+    session() {
+      const who = getOwner();
+      return () => getOwner() === who;
+    },
     getList(): T[] | null {
       sync();
       return state.list;

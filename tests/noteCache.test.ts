@@ -76,3 +76,12 @@ test("an unsaved edit survives a refresh", () => {
   assert.equal(after.isUnsaved("n1"), true);
   assert.equal(after.base("n1"), "server");
 });
+
+test("a session guard stops being valid when the account changes", () => {
+  let token = "a";
+  const cache = createNoteCache<string>(() => token);
+  const sameAccount = cache.session();
+  assert.equal(sameAccount(), true);
+  token = "b";
+  assert.equal(sameAccount(), false);
+});
