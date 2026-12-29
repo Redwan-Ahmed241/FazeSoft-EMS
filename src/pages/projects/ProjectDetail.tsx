@@ -1,4 +1,7 @@
+import { CONFLICT_HINT, editsFrom, isConflict, keepEdits } from "../../utils/changes";
 import React, { useState, useEffect } from "react";
+import { pageCache } from "../../utils/pageCache";
+import { useCachedState } from "../../utils/useCachedState";
 import { useParams, useNavigate, Link } from "react-router";
 import {
   Folder,
@@ -59,15 +62,15 @@ export function ProjectDetail() {
     currentUser?.role === "admin" ||
     currentUser?.role === "hr";
 
-  const [loading, setLoading] = useState(true);
-  const [project, setProject] = useState<ProjectOut | null>(null);
-  const [teams, setTeams] = useState<TeamWithMembersOut[]>([]);
-  const [client, setClient] = useState<ClientOut | null>(null);
-  const [allUsers, setAllUsers] = useState<UserOut[]>([]);
+  const [project, setProject, hasProject] = useCachedState<ProjectOut | null>(`project:${projectId}`, null);
+  const [loading, setLoading] = useState(!hasProject);
+  const [teams, setTeams] = useCachedState<TeamWithMembersOut[]>(`teams:${projectId}`, []);
+  const [client, setClient] = useCachedState<ClientOut | null>(`client:${projectId}`, null);
+  const [allUsers, setAllUsers] = useCachedState<UserOut[]>("users", []);
 
   // Task section state
-  const [tasks, setTasks] = useState<TaskOut[]>([]);
-  const [tasksLoading, setTasksLoading] = useState(true);
+  const [tasks, setTasks, hasTasks] = useCachedState<TaskOut[]>(`tasks:${projectId}`, []);
+  const [tasksLoading, setTasksLoading] = useState(!hasTasks);
 
   // Assign task modal state
   const [assignModalOpen, setAssignModalOpen] = useState(false);
@@ -98,10 +101,15 @@ export function ProjectDetail() {
   const openSubmissionsModal = async (task: TaskOut) => {
     setActiveTaskForSubmissions(task);
     setSubmissionModalOpen(true);
-    setSubmissionsLoading(true);
+    // Show what was preloaded, then replace it with the latest.
+    const known = pageCache.get<SubmissionOut[]>(`submissions:${task.task_id}`);
+    setSelectedTaskSubmissions(known ?? []);
+    setSubmissionsLoading(!known);
+    const save = pageCache.writer();
     try {
       const data = await submissionApi.listByTask(task.task_id);
       setSelectedTaskSubmissions(data || []);
+      save(`submissions:${task.task_id}`, data || []);
     } catch (err: unknown) {
       console.error("Failed to load task submissions:", err);
       const message = err instanceof Error ? err.message : "Failed to load submissions";
@@ -116,7 +124,7 @@ export function ProjectDetail() {
     async function loadData() {
       if (!projectId) return;
       try {
-        setLoading(true);
+        setLoading(!hasProject);
 
         // Fetch project, teams, and users concurrently
         const [projRes, teamsRes, usersRes] = await Promise.allSettled([
@@ -167,7 +175,7 @@ export function ProjectDetail() {
   async function loadTasks() {
     if (!projectId) return;
     try {
-      setTasksLoading(true);
+      setTasksLoading(!hasTasks);
       const data = await taskApi.listByProject(projectId);
       setTasks(data || []);
     } catch (err: unknown) {
@@ -256,7 +264,7 @@ export function ProjectDetail() {
     if (!projectId || !editingTask) return;
     try {
       setEditSubmitting(true);
-      await taskApi.update(projectId, editingTask.task_id, {
+      const { updates, expected, changed } = editsFrom(editingTask, {
         title: editTitle.trim(),
         description: editDescription.trim(),
         priority: editPriority,
@@ -264,12 +272,40 @@ export function ProjectDetail() {
         assigned_to: editAssignedTo,
         deadline: editDeadline,
       });
+      if (changed) await taskApi.update(projectId, editingTask.task_id, { ...updates, expected });
       toast.success("Task updated successfully!");
       setEditModalOpen(false);
       await loadTasks();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to update task.";
       toast.error(message);
+      if (isConflict(err)) {
+        const latest = (await taskApi.listByProject(projectId).catch(() => [])).find(
+          (t) => t.task_id === editingTask.task_id
+        );
+        if (latest) {
+          const form = keepEdits(
+            editingTask,
+            {
+              title: editTitle,
+              description: editDescription,
+              priority: editPriority,
+              status: editStatus,
+              assigned_to: editAssignedTo,
+              deadline: editDeadline,
+            },
+            latest
+          );
+          setEditingTask(latest);
+          setEditTitle(form.title);
+          setEditDescription(form.description);
+          setEditPriority(form.priority);
+          setEditStatus(form.status);
+          setEditAssignedTo(form.assigned_to);
+          setEditDeadline(form.deadline);
+          toast.info(CONFLICT_HINT);
+        }
+      }
     } finally {
       setEditSubmitting(false);
     }

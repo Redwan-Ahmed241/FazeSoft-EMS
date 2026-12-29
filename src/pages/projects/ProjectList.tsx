@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { prefetchProject } from "../../utils/prefetch";
+import { useCachedState } from "../../utils/useCachedState";
 import { useNavigate } from "react-router";
 import {
   Briefcase,
@@ -18,8 +20,8 @@ import type { ProjectListOut } from "../../types/project";
 export function ProjectList() {
   const navigate = useNavigate();
   const { user, isLoading: authLoading } = useAuth();
-  const [projects, setProjects] = useState<ProjectListOut[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [projects, setProjects, hasProjects] = useCachedState<ProjectListOut[]>("projects", []);
+  const [loading, setLoading] = useState(!hasProjects);
 
   useEffect(() => {
     if (authLoading) return;
@@ -30,7 +32,7 @@ export function ProjectList() {
 
     async function load() {
       try {
-        setLoading(true);
+        setLoading(!hasProjects);
         // Admin, HR, CTO, Head of Ops have full access to all projects
         const isFullAccess =
           user?.role === "admin" ||
@@ -108,6 +110,9 @@ export function ProjectList() {
             {projects.map((p) => (
               <div
                 key={p.project_id}
+                onMouseEnter={() => prefetchProject(p.project_id)}
+                onFocus={() => prefetchProject(p.project_id)}
+                onTouchStart={() => prefetchProject(p.project_id)}
                 className="flex flex-col sm:flex-row sm:items-center gap-4 px-5 py-4 hover:bg-muted/30 transition"
               >
                 <div className="flex-1 min-w-0">

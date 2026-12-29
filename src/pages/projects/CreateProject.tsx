@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useCachedState } from "../../utils/useCachedState";
 import { useNavigate, useLocation } from "react-router";
 import { 
   FolderPlus, 
@@ -26,11 +27,11 @@ export function CreateProject() {
 
   const draft = (location.state ?? {}) as Partial<ProjectFormData>;
 
-  const [fetchingClients, setFetchingClients] = useState(true);
-  const [clients, setClients] = useState<ClientOut[]>([]);
+  const [clients, setClients, hasClients] = useCachedState<ClientOut[]>("clients", []);
+  const [fetchingClients, setFetchingClients] = useState(!hasClients);
 
-  const [fetchingManagers, setFetchingManagers] = useState(true);
-  const [managers, setManagers] = useState<UserOut[]>([]);
+  const [managers, setManagers, hasManagers] = useCachedState<UserOut[]>("managers", []);
+  const [fetchingManagers, setFetchingManagers] = useState(!hasManagers);
   const [managerId, setManagerId] = useState(draft.managerId ?? "");
 
   // Form fields — prefilled from draft state when returning from a later step
@@ -45,7 +46,7 @@ export function CreateProject() {
   useEffect(() => {
     async function loadData() {
       try {
-        setFetchingClients(true);
+        setFetchingClients(!hasClients);
         const data = await clientsApi.list();
         setClients(data || []);
         if (data && data.length > 0 && !clientId) {
@@ -59,7 +60,7 @@ export function CreateProject() {
       }
 
       try {
-        setFetchingManagers(true);
+        setFetchingManagers(!hasManagers);
         const mgrs = await projectApi.listManagers();
         setManagers(mgrs || []);
         if (mgrs && mgrs.length > 0 && !managerId) {

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
+import { useCachedState } from "../../utils/useCachedState";
 import {
   ShieldCheck,
   Search,
@@ -48,8 +49,8 @@ const AVAILABLE_ROLES = [
 
 export function RoleManagement() {
   const { user: authUser } = useAuth();
-  const [users, setUsers] = useState<UserOut[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [users, setUsers, hasUsers] = useCachedState<UserOut[]>("users", []);
+  const [loading, setLoading] = useState(!hasUsers);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -59,14 +60,14 @@ export function RoleManagement() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fetchUsers = async () => {
-    setLoading(true);
+    setLoading(!hasUsers);
     setError(null);
     try {
       const data = await authApi.listUsers();
       setUsers(data);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load users.";
-      setError(msg);
+      if (!hasUsers) setError(msg);
       toast.error(msg);
     } finally {
       setLoading(false);

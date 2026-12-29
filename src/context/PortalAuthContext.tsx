@@ -1,3 +1,4 @@
+import { pageCache } from "../utils/pageCache";
 import { toast } from "sonner@2.0.3";
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { portalRequest, portalToken, PortalError } from '../api/portal';
@@ -83,6 +84,7 @@ export const PortalAuthProvider: React.FC<{ children: ReactNode }> = ({ children
   const logout = () => {
     setCandidate(null);
     portalToken.clear();
+    pageCache.clear();
   };
 
   const updateProfile = async (updatedData: Partial<Omit<PortalCandidate, 'id' | 'email'>>) => {

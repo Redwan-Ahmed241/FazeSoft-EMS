@@ -1,3 +1,4 @@
+import { CONFLICT_HINT, editsFrom, isConflict, keepEdits } from "../../utils/changes";
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router";
 import {
@@ -98,8 +99,8 @@ export function EditProject() {
     }
     setSaving(true);
     try {
-      // 1) Update project details
-      await projectApi.update(projectId, {
+      // 1) Update project details: only what was changed here.
+      const { updates, expected, changed } = editsFrom(project!, {
         project_name: projectName.trim(),
         project_code: projectCode.trim().toUpperCase(),
         description: description.trim(),
@@ -107,6 +108,7 @@ export function EditProject() {
         start_date: startDate,
         end_date: endDate,
       });
+      if (changed) setProject(await projectApi.update(projectId, { ...updates, expected }));
 
       // 2) Persist member picks serially (one call per team)
       for (const [teamKey, picks] of Object.entries(perTeamAdds)) {
@@ -140,7 +142,31 @@ export function EditProject() {
       toast.error(err instanceof Error ? err.message : "Failed to save project.");
       // Refresh so the UI reflects what actually persisted.
       try {
-        await Promise.all([refreshProject(), refreshTeams()]);
+        if (isConflict(err)) {
+          toast.info(CONFLICT_HINT);
+          const latest = await projectApi.get(projectId);
+          const form = keepEdits(
+            project!,
+            {
+              project_name: projectName,
+              project_code: projectCode,
+              description,
+              client_id: clientId,
+              start_date: startDate,
+              end_date: endDate,
+            },
+            latest
+          );
+          setProject(latest);
+          setProjectName(form.project_name);
+          setProjectCode(form.project_code);
+          setDescription(form.description);
+          setClientId(form.client_id);
+          setStartDate(form.start_date);
+          setEndDate(form.end_date);
+        }
+        // The form's starting point is not reloaded here: that would let a stale field overwrite.
+        await refreshTeams();
       } catch {
         /* state refresh is best-effort */
       }
@@ -149,17 +175,6 @@ export function EditProject() {
     }
   };
 
-  const refreshProject = async () => {
-    if (!projectId) return;
-    const proj = await projectApi.get(projectId);
-    setProject(proj);
-    setProjectName(proj.project_name);
-    setProjectCode(proj.project_code);
-    setDescription(proj.description);
-    setClientId(proj.client_id);
-    setStartDate(proj.start_date);
-    setEndDate(proj.end_date);
-  };
 
   const refreshTeams = async () => {
     if (!projectId) return;

@@ -26,6 +26,8 @@ export interface TaskCreate {
 }
 
 export interface TaskUpdate {
+  /** What the changed fields held when editing began; a mismatch is answered with 409. */
+  expected?: Record<string, unknown>;
   title?: string;
   description?: string;
   status?: TaskStatus;

@@ -59,6 +59,9 @@ html.dark { color-scheme: dark; }
 .dark .bg-purple-50 { background-color: rgba(168,85,247,.16); }
 .dark .bg-red-100 { background-color: rgba(239,68,68,.16); }
 .dark .bg-red-50 { background-color: rgba(239,68,68,.16); }
+.dark .bg-red-50\/50 { background-color: rgba(239,68,68,.08); }
+/* --primary is a button fill; as text it is too dim on dark surfaces. */
+.dark .text-primary { color: #a78bfa; }
 .dark .bg-slate-100 { background-color: var(--muted); }
 .dark .bg-teal-100 { background-color: rgba(20,184,166,.16); }
 .dark .bg-white { background-color: var(--card); }

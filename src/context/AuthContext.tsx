@@ -1,3 +1,4 @@
+import { pageCache } from "../utils/pageCache";
 import { toast } from "sonner@2.0.3";
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { authApi } from '../api/auth';
@@ -136,12 +137,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const stored = localStorage.getItem(LS_USER);
     const token = localStorage.getItem('token');
     if (stored && token) {
-      try { setUser(JSON.parse(stored)); } catch { localStorage.removeItem(LS_USER); }
+      // Show the saved user straight away. The server still checks every request,
+      // and apiClient sends an expired session to the login page.
+      try {
+        setUser(JSON.parse(stored));
+        setIsLoading(false);
+      } catch {
+        localStorage.removeItem(LS_USER);
+      }
       // Roles can change and tokens expire: confirm with the server.
-      // Stay on the loading screen until the server answers, so an expired token
-      // never flashes the dashboard before the redirect to login.
       authApi.me()
         .then((me) => {
+          // Signed out or switched account while this was in flight.
+          if (localStorage.getItem('token') !== token) return;
           const fresh = toUser(me);
           localStorage.setItem(LS_USER, JSON.stringify(fresh));
           setUser(fresh);
@@ -167,6 +175,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = () => {
+    pageCache.clear();
     setUser(null);
     localStorage.removeItem(LS_USER);
     localStorage.removeItem('token');

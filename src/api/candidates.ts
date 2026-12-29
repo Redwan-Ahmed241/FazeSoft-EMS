@@ -7,7 +7,7 @@ export const candidateApi = {
   get: (id: number) => apiClient.get<CandidateOut>(`/candidates/${id}`),
   create: (data: CandidateCreate) => apiClient.post<CandidateOut>("/candidates", data),
   update: (id: number, data: CandidateUpdate) => apiClient.put<CandidateOut>(`/candidates/${id}`, data),
-  updateStatus: (id: number, status: string) =>
-    apiClient.patch<CandidateOut>(`/candidates/${id}/status`, { status }),
+  updateStatus: (id: number, status: string, from: string) =>
+    apiClient.patch<CandidateOut>(`/candidates/${id}/status`, { status, expected: { status: from } }),
   delete: (id: number) => apiClient.delete<void>(`/candidates/${id}`),
 };

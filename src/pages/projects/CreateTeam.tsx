@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useCachedState } from "../../utils/useCachedState";
 import { useParams, useNavigate, useLocation } from "react-router";
 import {
   Users,
@@ -58,8 +59,8 @@ export function CreateTeam() {
   const [teamName, setTeamName] = useState(restoredTeamData?.teamName ?? "");
   const [description, setDescription] = useState(restoredTeamData?.description ?? "");
 
-  const [allEmployees, setAllEmployees] = useState<EmployeeOption[]>([]);
-  const [loadingEmployees, setLoadingEmployees] = useState(true);
+  const [allEmployees, setAllEmployees, hasStaff] = useCachedState<EmployeeOption[]>("staffOptions", []);
+  const [loadingEmployees, setLoadingEmployees] = useState(!hasStaff);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<Map<string, MemberSelection>>(
     () => {
@@ -81,7 +82,7 @@ export function CreateTeam() {
   useEffect(() => {
     async function fetchStaff() {
       try {
-        setLoadingEmployees(true);
+        setLoadingEmployees(!hasStaff);
         const users = await authApi.listUsers();
         if (users && users.length > 0) {
           const mapped = users.map((u: UserOut) => ({
@@ -105,14 +106,6 @@ export function CreateTeam() {
           jobTitle: e.jobTitle || "Staff Member",
         }));
         setAllEmployees(mapped);
-      } else {
-        setAllEmployees([
-          { id: "1", name: "John Doe", email: "john@example.com", jobTitle: "Senior Backend Engineer" },
-          { id: "2", name: "Jane Smith", email: "jane@example.com", jobTitle: "UI/UX Frontend Dev" },
-          { id: "3", name: "Alex Johnson", email: "alex@example.com", jobTitle: "Fullstack Architect" },
-          { id: "4", name: "Sarah Connor", email: "sarah@example.com", jobTitle: "Frontend Engineer" },
-          { id: "5", name: "Mike Ross", email: "mike@example.com", jobTitle: "Backend Lead" },
-        ]);
       }
       setLoadingEmployees(false);
     }

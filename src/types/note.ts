@@ -8,6 +8,8 @@ export interface NoteCreate {
 }
 
 export interface NoteUpdate {
+  /** SHA-256 of the text this edit started from; a mismatch is answered with 409. */
+  base_hash?: string;
   title?: string;
   content?: string;
   order_index?: number;

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { noteApi } from "../../api/notes";
 import type { NoteListOut, SubsectionOut } from "../../types/note";
 import { NoteEditor } from "./NoteEditor";
+import { noteCache } from "./noteStore";
 import "../../styles/notepad.css";
 
 const AUTOSAVE_DELAY_MS = 1200;
@@ -17,14 +18,51 @@ const SAVE_LABEL: Record<SaveState, string> = {
   saved: "Saved",
 };
 
-export function Notepad() {
-  const [notes, setNotes] = useState<NoteListOut[]>([]);
-  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
-  const [activeSubsectionId, setActiveSubsectionId] = useState<string | null>(null);
-  const [content, setContent] = useState("");
+/** The document in the editor. `revision` remounts the editor when the server has newer text. */
+interface NoteDoc {
+  id: string;
+  html: string;
+  revision: number;
+}
 
-  const [loading, setLoading] = useState(true);
-  const [loadingNote, setLoadingNote] = useState(false);
+const sha256 = async (text: string) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+// One save at a time, across visits: each one builds on the text the last one stored.
+let saveQueue: Promise<unknown> = Promise.resolve();
+
+const saveContent = (noteId: string, content: string) => {
+  const token = localStorage.getItem("token");
+  const run = saveQueue.then(async () => {
+    if (localStorage.getItem("token") !== token) return;
+    const base = noteCache.base(noteId);
+    await noteApi.update(noteId, {
+      content,
+      base_hash: base === undefined ? undefined : await sha256(base),
+    });
+    if (localStorage.getItem("token") === token) noteCache.saved(noteId, content);
+  });
+  saveQueue = run.catch(() => {});
+  return run;
+};
+
+export function Notepad() {
+  const [conflictId, setConflictId] = useState<string | null>(null);
+  const [cachedList] = useState(() => noteCache.getList());
+  const [notes, setNotes] = useState<NoteListOut[]>(cachedList ?? []);
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(
+    cachedList?.[0]?.note_id ?? null
+  );
+  const [activeSubsectionId, setActiveSubsectionId] = useState<string | null>(
+    cachedList?.[0]?.subsections?.[0]?.note_id ?? null
+  );
+  const [doc, setDoc] = useState<NoteDoc | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const [openAttempt, setOpenAttempt] = useState(0);
+
+  const [loading, setLoading] = useState(cachedList === null);
   const [error, setError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [creating, setCreating] = useState(false);
@@ -80,38 +118,59 @@ export function Notepad() {
 
     setSaveState("saving");
     try {
-      await noteApi.update(pending.noteId, { content: pending.content });
+      await saveContent(pending.noteId, pending.content);
+      setConflictId((id) => (id === pending.noteId ? null : id));
       setSaveState("saved");
     } catch (err) {
       setSaveState("dirty");
       // Keep the edit queued so the next autosave retries it.
-      pendingRef.current = pending;
-      toast.error(err instanceof Error ? err.message : "Failed to save note");
+      pendingRef.current ??= pending;
+      // Another device got there first: ask, rather than pick a winner.
+      if ((err as { status?: number }).status === 409) setConflictId(pending.noteId);
+      else toast.error(err instanceof Error ? err.message : "Failed to save note");
     }
   }, []);
 
-  // Initial load.
+  const keepMine = async () => {
+    if (!conflictId) return;
+    try {
+      const theirs = await noteApi.get(conflictId);
+      const mine = noteCache.get(conflictId) ?? "";
+      // Overwrite knowingly: start from their text.
+      noteCache.saved(conflictId, theirs.content);
+      pendingRef.current = { noteId: conflictId, content: mine };
+      await flush();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save note");
+    }
+  };
+
+  const useTheirs = () => {
+    if (!conflictId) return;
+    if (pendingRef.current?.noteId === conflictId) pendingRef.current = null;
+    noteCache.remove(conflictId);
+    setConflictId(null);
+    setDoc(null);
+    setOpenAttempt((n) => n + 1);
+  };
+
+  // Show the cached list at once, then refresh it from the server.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const data = await noteApi.list();
         if (cancelled) return;
-        setNotes(data);
-        if (data.length > 0) {
-          const first = data[0];
-          setActiveSectionId(first.note_id);
-          if (first.subsections && first.subsections.length > 0) {
-            setActiveSubsectionId(first.subsections[0].note_id);
-          } else {
-            setActiveSubsectionId(null);
-          }
-        } else {
-          setActiveSectionId(null);
-          setActiveSubsectionId(null);
-        }
+        // Leave the list alone if the person changed it while this was loading.
+        setNotes((prev) => (cachedList === null || prev === cachedList ? data : prev));
+        setActiveSectionId((id) =>
+          id && data.some((n) => n.note_id === id) ? id : (data[0]?.note_id ?? null)
+        );
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load notes");
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : "Failed to load notes";
+        if (cachedList === null) setError(message);
+        else toast.error(message);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -119,39 +178,59 @@ export function Notepad() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [cachedList]);
 
-  // Load the selected note or subsection's content into the editor.
+  useEffect(() => {
+    if (!loading && !error) noteCache.setList(notes);
+  }, [notes, loading, error]);
+
+  // Load the selected note or subsection into the editor, from cache first.
   useEffect(() => {
     if (!editorNoteId) {
-      setContent("");
+      setDoc(null);
       return;
     }
     let cancelled = false;
-    setLoadingNote(true);
+    const cached = noteCache.get(editorNoteId);
+    const requested = noteCache.version(editorNoteId);
+    setDoc(cached === undefined ? null : { id: editorNoteId, html: cached, revision: 0 });
+    setSaveState("idle");
+    setOpenError(null);
+    // A save that failed before the person left this page is queued again.
+    if (cached !== undefined && noteCache.isUnsaved(editorNoteId) && !pendingRef.current) {
+      pendingRef.current = { noteId: editorNoteId, content: cached };
+      void flush();
+    }
     (async () => {
       try {
         const note = await noteApi.get(editorNoteId);
         if (cancelled) return;
-        setContent(note.content);
-        setSaveState("idle");
+        const html = noteCache.receive(editorNoteId, note.content, requested);
+        setDoc((prev) => {
+          if (!prev || prev.id !== editorNoteId) return { id: editorNoteId, html, revision: 0 };
+          // Unchanged, or edited here since: keep the editor as it is.
+          if (prev.html === html || noteCache.version(editorNoteId) !== requested) return prev;
+          return { id: editorNoteId, html, revision: prev.revision + 1 };
+        });
       } catch (err) {
-        if (!cancelled) toast.error(err instanceof Error ? err.message : "Failed to open note");
-      } finally {
-        if (!cancelled) setLoadingNote(false);
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : "Failed to open note";
+        if (cached === undefined) setOpenError(message);
+        else toast.error(message);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [editorNoteId]);
+  }, [editorNoteId, flush, openAttempt]);
 
   // Save any queued edit when the page unmounts.
   useEffect(() => () => void flush(), [flush]);
 
   const handleEditorChange = (html: string) => {
     if (!editorNoteId) return;
-    setContent(html);
+    noteCache.edit(editorNoteId, html);
+    setDoc((prev) => (prev?.id === editorNoteId ? { ...prev, html } : prev));
     pendingRef.current = { noteId: editorNoteId, content: html };
     setSaveState("dirty");
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -222,6 +301,7 @@ export function Notepad() {
     setDeleteTarget(null);
     try {
       await noteApi.remove(target.note_id);
+      noteCache.remove(target.note_id);
       if (pendingRef.current?.noteId === target.note_id) pendingRef.current = null;
       const remaining = notes.filter((note) => note.note_id !== target.note_id);
       setNotes(remaining);
@@ -251,7 +331,14 @@ export function Notepad() {
     setDividing(true);
     try {
       await flush();
+      // Dividing moves the stored text, so unsaved text must be settled first.
+      if (noteCache.isUnsaved(activeSectionId)) {
+        toast.error("Save this note before dividing it.");
+        return;
+      }
       const updated = await noteApi.divide(activeSectionId);
+      // The section's text moved into its first subsection.
+      noteCache.remove(activeSectionId);
       setNotes((prev) =>
         prev.map((note) => (note.note_id === activeSectionId ? updated : note))
       );
@@ -348,6 +435,7 @@ export function Notepad() {
 
     try {
       await noteApi.remove(subsection.note_id);
+      noteCache.remove(subsection.note_id);
       if (pendingRef.current?.noteId === subsection.note_id) {
         pendingRef.current = null;
       }
@@ -735,6 +823,20 @@ export function Notepad() {
             </>
           )}
 
+          {conflictId && conflictId === editorNoteId && (
+            <div role="alert" className="rounded-lg border border-border bg-muted/30 p-4 flex flex-wrap items-center gap-3">
+              <p className="text-sm text-foreground flex-1">
+                This note changed on another device. Your text is not saved yet.
+              </p>
+              <button type="button" className="np-btn np-btn-primary" onClick={() => void keepMine()}>
+                Keep my version
+              </button>
+              <button type="button" className="np-btn" onClick={useTheirs}>
+                Use the other version
+              </button>
+            </div>
+          )}
+
           {/* Editor / empty state */}
           {!activeSection ? (
             <div className="np-center">
@@ -753,15 +855,27 @@ export function Notepad() {
                 New Note
               </button>
             </div>
-          ) : loadingNote ? (
+          ) : openError ? (
+            <div className="np-center">
+              <p className="text-sm font-semibold text-foreground">{openError}</p>
+              <button
+                type="button"
+                className="np-btn np-btn-primary mt-4"
+                onClick={() => setOpenAttempt((n) => n + 1)}
+              >
+                Try again
+              </button>
+            </div>
+          ) : editorNoteId && doc?.id !== editorNoteId ? (
             <div className="np-center">
               <div className="np-spinner" />
             </div>
           ) : (
             editorNoteId && (
               <NoteEditor
+                key={`${editorNoteId}:${doc?.revision ?? 0}`}
                 noteId={editorNoteId}
-                content={content}
+                content={doc?.html ?? ""}
                 onChange={handleEditorChange}
               />
             )

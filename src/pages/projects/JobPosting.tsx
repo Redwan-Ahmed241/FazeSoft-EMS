@@ -1,3 +1,4 @@
+import { CONFLICT_HINT, keepEdits } from "../../utils/changes";
 import { useState } from "react";
 import { Plus, Edit, Archive, Eye, Share2, Sparkles, Linkedin, Facebook, Twitter, Globe, Trash2, X, Copy, Check, AlertTriangle, Link2, Mail } from "lucide-react";
 import { toast } from "sonner@2.0.3";
@@ -58,7 +59,7 @@ export function JobPosting() {
     );
   };
 
-  const handlePublishJob = () => {
+  const handlePublishJob = async () => {
     if (!formTitle.trim()) {
       toast.error("Please enter a job title");
       return;
@@ -66,7 +67,7 @@ export function JobPosting() {
 
     if (editingJob) {
       // Update existing job
-      updateJob(editingJob.id, {
+      const form = {
         title: formTitle,
         department: formDepartment,
         location: formLocation || "Remote",
@@ -74,7 +75,26 @@ export function JobPosting() {
         salary: formSalary || "Competitive",
         platforms: formPlatforms.length > 0 ? formPlatforms : ["Company Site"],
         description: formDescription,
-      });
+      };
+      let newer: JobPost | null;
+      try {
+        newer = await updateJob(editingJob, form);
+      } catch {
+        return; // Already reported; the form stays open.
+      }
+      if (newer) {
+        const kept = keepEdits(editingJob, form, newer);
+        setEditingJob(newer);
+        setFormTitle(kept.title);
+        setFormDepartment(kept.department);
+        setFormLocation(kept.location);
+        setFormType(kept.type);
+        setFormSalary(kept.salary);
+        setFormPlatforms(kept.platforms);
+        setFormDescription(kept.description);
+        toast.info(CONFLICT_HINT);
+        return;
+      }
       toast.success(`"${formTitle}" has been updated successfully!`);
     } else {
       // Create new job

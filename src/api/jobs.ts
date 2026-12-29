@@ -2,6 +2,7 @@
 import { apiClient } from "../utils/apiClient";
 
 export interface JobPayload {
+  expected?: Record<string, unknown>;
   title?: string;
   department?: string;
   location?: string;

@@ -1,4 +1,7 @@
+import { editsFrom, isConflict } from "../utils/changes";
 import { useMemo } from "react";
+import { prefetchPages } from "../utils/prefetch";
+import { useCachedState } from "../utils/useCachedState";
 import { taskApi } from "../api/tasks";
 import type { TaskOut } from "../types/task";
 import { toast } from "sonner@2.0.3";
@@ -225,7 +228,7 @@ interface SharedContextType {
   candidates: CandidateData[];
   setCandidates: React.Dispatch<React.SetStateAction<CandidateData[]>>;
   addCandidate: (candidate: Omit<CandidateData, "id"> & { id?: number }) => Promise<void>;
-  updateCandidateStatus: (id: number, status: CandidateData["status"]) => Promise<void>;
+  updateCandidateStatus: (id: number, status: CandidateData["status"]) => Promise<boolean>;
   deleteCandidate: (id: number) => Promise<void>;
   interviews: InterviewData[];
   addInterview: (interview: InterviewData) => Promise<void>;
@@ -246,7 +249,8 @@ interface SharedContextType {
   updateEmployeeRole: (id: string | number, newRole: string) => Promise<void>;
   jobs: JobPost[];
   addJob: (job: Omit<JobPost, "id"> & { id?: number }) => Promise<void>;
-  updateJob: (id: number, updates: Partial<JobPost>) => Promise<void>;
+  /** Resolves to null when saved, or to the newer job if someone else changed it first. */
+  updateJob: (before: JobPost, updates: Partial<JobPost>) => Promise<JobPost | null>;
   deleteJob: (id: number) => Promise<void>;
   // Employee portal: tasks
   tasks: TaskData[];
@@ -283,15 +287,15 @@ function mapApiTask(t: TaskOut, people: Map<string, EmployeeData>): TaskData {
 
 export function SharedProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [candidates, setCandidates] = useState<CandidateData[]>([]);
-  const [interviews, setInterviews] = useState<InterviewData[]>([]);
-  const [notifications, setNotifications] = useState<NotificationData[]>([]);
-  const [employees, setEmployees] = useState<EmployeeData[]>([]);
-  const [jobs, setJobs] = useState<JobPost[]>([]);
-  const [serverTasks, setServerTasks] = useState<TaskOut[]>([]);
-  const [candidatesLoading, setCandidatesLoading] = useState(true);
+  const [candidates, setCandidates, hasCandidates] = useCachedState<CandidateData[]>("candidates", []);
+  const [interviews, setInterviews] = useCachedState<InterviewData[]>("interviews", []);
+  const [notifications, setNotifications] = useCachedState<NotificationData[]>("notifications", []);
+  const [employees, setEmployees, hasEmployees] = useCachedState<EmployeeData[]>("employees", []);
+  const [jobs, setJobs] = useCachedState<JobPost[]>("jobs", []);
+  const [serverTasks, setServerTasks] = useCachedState<TaskOut[]>("serverTasks", []);
+  const [candidatesLoading, setCandidatesLoading] = useState(!hasCandidates);
   const [candidatesError, setCandidatesError] = useState<string | null>(null);
-  const [employeesStatus, setEmployeesStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [employeesStatus, setEmployeesStatus] = useState<"loading" | "ready" | "error">(hasEmployees ? "ready" : "loading");
   const [employeesNonce, setEmployeesNonce] = useState(0);
 
   // Matches the server's rules; the server is what actually enforces them.
@@ -310,7 +314,7 @@ export function SharedProvider({ children }: { children: ReactNode }) {
         setCandidatesError(err instanceof Error ? err.message : "Failed to load candidates");
       })
       .finally(() => setCandidatesLoading(false));
-  }, [user]);
+  }, [user?.id, user?.role]);
 
   // ── 2. Fetch interviews ──
   useEffect(() => {
@@ -318,7 +322,7 @@ export function SharedProvider({ children }: { children: ReactNode }) {
     interviewApi.list()
       .then((rows) => setInterviews(rows.map(mapApiInterview)))
       .catch((err) => console.error("Failed to load interviews:", err));
-  }, [user]);
+  }, [user?.id, user?.role]);
 
   // ── 3. Fetch notifications ──
   useEffect(() => {
@@ -326,12 +330,12 @@ export function SharedProvider({ children }: { children: ReactNode }) {
     notificationApi.list()
       .then((rows) => setNotifications(rows.map(mapApiNotification)))
       .catch((err) => console.error("Failed to load notifications:", err));
-  }, [user]);
+  }, [user?.id, user?.role]);
 
   // ── 3.5 Fetch employees ──
   useEffect(() => {
     if (!isInternal) return;
-    setEmployeesStatus("loading");
+    if (!hasEmployees) setEmployeesStatus("loading");
     authApi.listUsers()
       .then((rows) => {
         setEmployees(rows.map(mapApiEmployee).filter((e) => e.role !== "Viewer"));
@@ -341,7 +345,7 @@ export function SharedProvider({ children }: { children: ReactNode }) {
         console.error("Failed to load employees:", err);
         setEmployeesStatus("error");
       });
-  }, [user, employeesNonce]);
+  }, [user?.id, user?.role, employeesNonce]);
 
   // ── 3.5b Employee portal: tasks ──
   useEffect(() => {
@@ -352,7 +356,7 @@ export function SharedProvider({ children }: { children: ReactNode }) {
     taskApi.team()
       .then(setServerTasks)
       .catch((err) => console.error("Failed to load tasks:", err));
-  }, [user]);
+  }, [user?.id, user?.role]);
 
   const tasks = useMemo(() => {
     const people = new Map(employees.map((e) => [String(e.id), e]));
@@ -365,7 +369,14 @@ export function SharedProvider({ children }: { children: ReactNode }) {
     jobsApi.list()
       .then((rows) => setJobs(rows.map(mapApiJob)))
       .catch((err) => console.error("Failed to load jobs:", err));
-  }, [user]);
+  }, [user?.id, user?.role]);
+
+  // After the dashboard's own data has had a head start, load the rest.
+  useEffect(() => {
+    if (!isInternal || !user) return;
+    const timer = setTimeout(() => void prefetchPages(user.role), 2000);
+    return () => clearTimeout(timer);
+  }, [user?.id, user?.role]);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
@@ -452,14 +463,14 @@ export function SharedProvider({ children }: { children: ReactNode }) {
   ) => {
     // Read current info for notifications
     const target = candidates.find((c) => c.id === id);
-    if (!target) return;
+    if (!target) return false;
 
     setCandidates((prev) =>
       prev.map((c) => (c.id === id ? { ...c, status } : c))
     );
 
     try {
-      await candidateApi.updateStatus(id, status);
+      await candidateApi.updateStatus(id, status, target.status);
 
       // Generate trigger notifications
       let title = "Application Status Update";
@@ -489,10 +500,17 @@ export function SharedProvider({ children }: { children: ReactNode }) {
       }
 
       await notifyCandidateByEmail(target.email, title, msg, type);
+      return true;
     } catch (err) {
       console.error("Failed to sync candidate status:", err);
       // Put the old status back so the screen matches the server.
       setCandidates((prev) => prev.map((c) => (c.id === id ? { ...c, status: target.status } : c)));
+      toast.error(err instanceof Error ? err.message : "The status was not saved.");
+      if (isConflict(err)) {
+        const latest = await candidateApi.list().catch(() => null);
+        if (latest) setCandidates(latest.map(mapApiCandidate));
+      }
+      return false;
     }
   };
 
@@ -571,13 +589,26 @@ export function SharedProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const updateJob = async (id: number, updates: Partial<JobPost>) => {
+  const updateJob = async (before: JobPost, updates: Partial<JobPost>) => {
+    const edit = editsFrom(toApiJob(before), toApiJob({ ...before, ...updates }));
+    if (!edit.changed) return null;
     try {
-      const saved = await jobsApi.update(id, toApiJob(updates));
-      setJobs((prev) => prev.map((j) => (j.id === id ? mapApiJob(saved) : j)));
+      const saved = await jobsApi.update(before.id, { ...edit.updates, expected: edit.expected });
+      setJobs((prev) => prev.map((j) => (j.id === before.id ? mapApiJob(saved) : j)));
+      return null;
     } catch (err) {
       console.error("Failed to update job:", err);
+      if (isConflict(err)) {
+        const latest = ((await jobsApi.list().catch(() => [])) as unknown[]).map(mapApiJob);
+        const current = latest.find((j) => j.id === before.id);
+        if (current) {
+          setJobs(latest);
+          toast.error((err as Error).message);
+          return current;
+        }
+      }
       toast.error("The change was not saved.");
+      throw err;
     }
   };
 
