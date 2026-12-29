@@ -26,11 +26,11 @@ export function useCachedState<T>(key: string, initial: T) {
   // by someone who has since been signed out, is dropped.
   const setValue = useCallback(
     (next: SetStateAction<T>) => {
-      if (pageCache.owner() !== owner) return;
       setState((prev) => {
         if (prev.key !== key || prev.owner !== owner) return prev;
         const value = next instanceof Function ? next(prev.value) : next;
-        pageCache.set(key, value);
+        // Checked here, not earlier: React may run this after the account has changed.
+        if (!pageCache.set(key, value, owner)) return prev;
         return { key, owner, value, cached: true };
       });
     },

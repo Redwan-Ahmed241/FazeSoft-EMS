@@ -42,14 +42,20 @@ export function createPageCache(getOwner: () => string, storage?: Store) {
       sync();
       return values.get(key) as T | undefined;
     },
-    set(key: string, value: unknown) {
+    /**
+     * Pass `forOwner` for anything that came from a request: it is compared with the
+     * account signed in at this very write, so nothing can switch in between.
+     */
+    set(key: string, value: unknown, forOwner?: string): boolean {
       sync();
+      if (forOwner !== undefined && forOwner !== owner) return false;
       values.set(key, value);
       try {
         storage?.setItem(STORE_KEY, JSON.stringify({ id: owner, entries: [...values] }));
       } catch {
         // Storage full or blocked: the in-memory copy still works.
       }
+      return true;
     },
     clear() {
       owner = null;
@@ -62,10 +68,8 @@ export function createPageCache(getOwner: () => string, storage?: Store) {
     },
     /** Take before a request: the result is stored only if the same account is still signed in. */
     writer() {
-      const who = getOwner();
-      return (key: string, value: unknown) => {
-        if (getOwner() === who) api.set(key, value);
-      };
+      const who = api.owner();
+      return (key: string, value: unknown) => api.set(key, value, who);
     },
   };
   return api;

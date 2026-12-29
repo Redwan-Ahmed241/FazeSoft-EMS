@@ -85,3 +85,10 @@ test("a session guard stops being valid when the account changes", () => {
   token = "b";
   assert.equal(sameAccount(), false);
 });
+
+test("every write names the account it belongs to", () => {
+  const owners: unknown[] = [];
+  const store = { read: () => undefined, write: (_: unknown, owner: string) => void owners.push(owner) };
+  createNoteCache<string>(() => "a", store).edit("n1", "text");
+  assert.deepEqual(owners, ["a"]);
+});

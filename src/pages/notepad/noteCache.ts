@@ -4,7 +4,8 @@
  */
 interface Store {
   read(): unknown;
-  write(value: unknown): void;
+  /** `owner` is who the value belongs to; the store refuses it for anyone else. */
+  write(value: unknown, owner: string): void;
 }
 
 interface State<T> {
@@ -28,7 +29,7 @@ export function createNoteCache<T>(getOwner: () => string | null, store?: Store)
     owner = current;
     state = (store?.read() as State<T> | undefined) ?? empty<T>();
   };
-  const persist = () => store?.write(state);
+  const persist = () => store?.write(state, owner ?? "");
 
   return {
     /** Take before requesting: false once someone else is signed in. */

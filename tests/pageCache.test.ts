@@ -66,3 +66,13 @@ test("a response that arrives after the account changed is not stored", () => {
   save("projects", ["from account a"]);
   assert.equal(cache.get("projects"), undefined);
 });
+
+test("a queued write for an earlier account is refused at the moment of writing", () => {
+  let token = "a";
+  const cache = createPageCache(() => token);
+  const owner = cache.owner();
+  token = "b"; // switches between the check and the write
+  assert.equal(cache.set("users", ["private to a"], owner), false);
+  assert.equal(cache.get("users"), undefined);
+  assert.equal(cache.set("users", ["b's own"], cache.owner()), true);
+});
